@@ -1,0 +1,6 @@
+# Same bytes on every checkout, so jars built on Windows and on GitHub match (ADR-0041).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ttf binary
+*.jar binary

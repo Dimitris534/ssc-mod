@@ -1,0 +1,17 @@
+{
+	"schemaVersion": 1,
+	"id": "ssc",
+	"version": "${version}",
+	"name": "SSC",
+	"description": "Stoneworks Software Company in game: Logistics, Banking and Market board, fed from ChestShop.",
+	"license": "ARR",
+	"contact": { "sources": "https://github.com/Dimitris534/ssc-mod" },
+	"environment": "client",
+	"entrypoints": { "client": ["gg.ssc.SscClient"] },
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

@@ -1,0 +1,77 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'java'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base { archivesName = project.archives_base_name }
+
+repositories {
+    mavenCentral()
+}
+
+// ADR-0023: no runtime libraries beyond Minecraft and Fabric API. Gson and fastutil
+// come with Minecraft, so nothing here is bundled into the jar. Minecraft 26.x ships
+// unobfuscated, so there are no mappings and no remapping (ADR-0025).
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+// Dev tools (gg.ssc.dev: Recorder, Preview) live in src/dev. The jar only takes main,
+// so players never get them; runClient loads both as one mod.
+sourceSets {
+    dev {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
+loom {
+    mods {
+        ssc {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.dev
+        }
+    }
+    runs {
+        client { source sourceSets.dev }
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") { expand "version": project.version }
+}
+
+// Reproducible jars: no file times, fixed entry order. A jar built from a release tag
+// then has the same SHA-256 as the one SSC serves (ADR-0041).
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// ADR-0023: the build fails when the jar passes its size budget.
+tasks.register('checkJarBudget') {
+    dependsOn jar
+    def jarFile = jar.archiveFile
+    def budget = (project.jar_budget_kb as int) * 1024
+    doLast {
+        def size = jarFile.get().asFile.length()
+        if (size > budget) throw new GradleException("Jar is ${size.intdiv(1024)} KB, over the ${budget.intdiv(1024)} KB budget (ADR-0023).")
+        println "Jar ${size.intdiv(1024)} KB of ${budget.intdiv(1024)} KB budget."
+    }
+}
+build.dependsOn checkJarBudget

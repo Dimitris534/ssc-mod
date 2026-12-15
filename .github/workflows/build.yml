@@ -1,0 +1,47 @@
+# Runs only in the public ssc-mod repository, where this folder sits at the root.
+# Builds the jar from the tagged source and publishes it with its SHA-256, so anyone
+# can compare it with the jar the SSC website serves.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew build --no-daemon
+      - name: Jar holds no dev tools
+        run: |
+          jar=$(ls build/libs/ssc-*.jar | grep -v -- '-sources')
+          if unzip -l "$jar" | grep -q 'gg/ssc/dev/'; then echo "$jar contains gg/ssc/dev"; exit 1; fi
+          echo "JAR=$jar" >> "$GITHUB_ENV"
+      - name: SHA-256
+        run: sha256sum "$JAR" | tee "$JAR.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jar
+          path: |
+            ${{ env.JAR }}
+            ${{ env.JAR }}.sha256
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sum=$(cut -d' ' -f1 "$JAR.sha256")
+          gh release create "$GITHUB_REF_NAME" "$JAR" "$JAR.sha256" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Built by GitHub Actions from $GITHUB_SHA. SHA-256: \`$sum\`"

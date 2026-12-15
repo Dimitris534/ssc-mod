@@ -1,0 +1,25 @@
+SSC mod source license
+
+Copyright (c) 2026 SSC (Stoneworks Software Company). All rights reserved.
+
+You may read this source code, build it, and compare what you build with the
+jars SSC releases. You may run the mod, whether you downloaded it from SSC or
+built it from this source, to use SSC.
+
+You may not copy, modify, publish, distribute, sublicense or sell this source
+code, or anything built from it, in whole or in part, without written
+permission from SSC.
+
+Parts under other licenses:
+- The Nunito font files in src/main/resources/assets/ssc/font/ are under the
+  SIL Open Font License 1.1, in src/main/resources/licenses/nunito-ofl.txt.
+- The Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper/) is under the
+  Apache License 2.0.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

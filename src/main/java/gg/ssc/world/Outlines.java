@@ -1,0 +1,197 @@
+package gg.ssc.world;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import gg.ssc.Config;
+import gg.ssc.capture.RegisterMode;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Outlines on registered chests in view: yellow when a scan pays you, green when up
+ * to date, blue for the location you are registering to (design doc, Outlines).
+ * One lines submit for all of them, distance-culled, no allocation per frame (the
+ * renderer is one reused object), and an instant return when this dimension has
+ * none (ADR-0023). The nearest few due chests also get a "Scan me" tag with what a
+ * scan pays: a small SSC toast card on the HUD, placed over the container, in the
+ * player's Personalization colours.
+ */
+public final class Outlines {
+    private Outlines() {}
+
+    // The preview's --mc-glow-due, --mc-glow-ok and --mc-glow-reg.
+    private static final int DUE = 0xFFFFFF55;
+    private static final int OK = 0xFF55FF55;
+    private static final int REG = 0xFF55C8FF;
+    static final float WIDTH = 2.0f;
+
+    /** What this frame's submit draws; the renderer runs later in the same frame. */
+    private static Chests.Chest[] frameChests;
+    private static double camX, camY, camZ, maxSq;
+    private static long nowMinute;
+    private static boolean showDue;
+    private static int regLoc;
+
+    private static final SubmitNodeCollector.CustomGeometryRenderer DRAW = Outlines::draw;
+
+    // Tags: only the nearest few, and only close by, so a busy market stays cheap.
+    private static final int MAX_TAGS = 6;
+    private static final double TAG_RANGE_SQ = 24 * 24;
+    private static final Chests.Chest[] tagged = new Chests.Chest[MAX_TAGS];
+    private static final double[] taggedSq = new double[MAX_TAGS];
+    /** This frame's tags, nearest first, for the HUD pass. */
+    private static final Chests.Chest[] shown = new Chests.Chest[MAX_TAGS];
+    private static int shownCount;
+    private static final org.joml.Matrix4f VIEW = new org.joml.Matrix4f();
+    private static final org.joml.Vector4f POINT = new org.joml.Vector4f();
+    private static final net.minecraft.resources.Identifier CARD = net.minecraft.resources.Identifier.fromNamespaceAndPath("ssc", "toast");
+    private static final int TAG_H = 13, TAG_PAD = 5;
+
+    /** LevelRenderEvents.COLLECT_SUBMITS. */
+    public static void render(LevelRenderContext ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel world = mc.level;
+        if (world == null) return;
+        Chests.Chest[] chests = Chests.inWorld(world);
+        shownCount = 0;
+        if (chests.length == 0) return;
+
+        Vec3 cam = mc.gameRenderer.mainCamera().position();
+        camX = cam.x;
+        camY = cam.y;
+        camZ = cam.z;
+        double max = mc.options.getEffectiveRenderDistance() * 16.0;
+        maxSq = max * max;
+        nowMinute = System.currentTimeMillis() / 60_000;
+        showDue = Config.get().showScannable;
+        regLoc = RegisterMode.locationIndex();
+        frameChests = chests;
+        ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.lines(), DRAW);
+        if (showDue) tags(ctx, chests);
+    }
+
+    /** "Scan me" and the pay above the nearest due chests: no allocation once each tag is built. */
+    private static void tags(LevelRenderContext ctx, Chests.Chest[] chests) {
+        int n = 0;
+        for (Chests.Chest c : chests) {
+            long[] boxes = c.boxes;
+            if (boxes == null || c.loc == regLoc || !c.due(nowMinute)) continue;
+            long at = boxes[boxes.length > 1 ? 1 : 0];
+            double x = BlockPos.getX(at) + 0.5 - camX, y = BlockPos.getY(at) - camY, z = BlockPos.getZ(at) + 0.5 - camZ;
+            double sq = x * x + y * y + z * z;
+            if (sq > TAG_RANGE_SQ) continue;
+            // Keep the nearest MAX_TAGS, sorted by distance.
+            int i = n < MAX_TAGS ? n++ : MAX_TAGS;
+            if (i == MAX_TAGS) {
+                if (sq >= taggedSq[MAX_TAGS - 1]) continue;
+                i = MAX_TAGS - 1;
+            }
+            while (i > 0 && taggedSq[i - 1] > sq) {
+                tagged[i] = tagged[i - 1];
+                taggedSq[i] = taggedSq[i - 1];
+                i--;
+            }
+            tagged[i] = c;
+            taggedSq[i] = sq;
+        }
+        for (int i = 0; i < n; i++) {
+            shown[i] = tagged[i];
+            tagged[i] = null;
+        }
+        shownCount = n;
+    }
+
+    /**
+     * HUD pass: each tag as a small toast card over its container, farthest first so
+     * the nearest sits on top. Colours come from Sk, so they follow Personalization.
+     */
+    public static void hud(net.minecraft.client.gui.GuiGraphicsExtractor ctx, net.minecraft.client.DeltaTracker tick) {
+        int n = Config.get().showScannable ? shownCount : 0;
+        if (n == 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.screen() != null) return;
+        var camera = mc.gameRenderer.mainCamera();
+        Vec3 cam = camera.position();
+        camera.getViewRotationProjectionMatrix(VIEW);
+        int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
+        for (int i = n - 1; i >= 0; i--) {
+            Chests.Chest c = shown[i];
+            if (c == null || c.boxes == null) continue;
+            long at = c.boxes[c.boxes.length > 1 ? 1 : 0];
+            POINT.set((float) (BlockPos.getX(at) + 0.5 - cam.x), (float) (BlockPos.getY(at) + 1.15 - cam.y),
+                    (float) (BlockPos.getZ(at) + 0.5 - cam.z), 1f);
+            VIEW.transform(POINT);
+            if (POINT.w <= 0.05f) continue; // behind the camera
+            float sx = (POINT.x / POINT.w + 1f) * 0.5f * sw, sy = (1f - POINT.y / POINT.w) * 0.5f * sh;
+            if (c.tag == null) c.tag = tagFor(c);
+            int w = gg.ssc.ui.Sk.width(c.tag) + 2 * TAG_PAD;
+            int x = Math.round(sx - w / 2f), y = Math.round(sy) - TAG_H;
+            if (x + w < 0 || x > sw || y + TAG_H < 0 || y > sh) continue;
+            ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CARD, x, y, w, TAG_H, gg.ssc.ui.Sk.BAR);
+            gg.ssc.ui.Sk.text(ctx, c.tag, x + TAG_PAD, y, TAG_H, gg.ssc.ui.Sk.TEXT);
+        }
+    }
+
+    private static Component tagFor(Chests.Chest c) {
+        Component tag = Component.literal("Scan me").setStyle(gg.ssc.ui.Sk.SMALL_BOLD);
+        if (c.rewardCents <= 0) return tag;
+        long cents = c.rewardCents;
+        String coins = String.format("%,d", cents / 100) + (cents % 100 == 0 ? "" : String.format(".%02d", cents % 100));
+        return tag.copy().append(Component.literal("  +" + coins).setStyle(gg.ssc.ui.Sk.SMALL_BOLD.withColor(gg.ssc.ui.Sk.MONEY)));
+    }
+
+    private static void draw(PoseStack.Pose pose, VertexConsumer lines) {
+        Chests.Chest[] chests = frameChests;
+        if (chests == null) return;
+        for (Chests.Chest c : chests) {
+            long[] boxes = c.boxes;
+            if (boxes == null) continue;
+            int color;
+            if (c.loc == regLoc) color = REG;
+            else if (c.due(nowMinute)) {
+                if (!showDue) continue;
+                color = DUE;
+            } else color = OK;
+            // The sign is first: when it's out of range, the whole chest is.
+            long sign = boxes[0];
+            double sx = BlockPos.getX(sign) - camX;
+            double sy = BlockPos.getY(sign) - camY;
+            double sz = BlockPos.getZ(sign) - camZ;
+            if (sx * sx + sy * sy + sz * sz > maxSq) continue;
+            for (long b : boxes) {
+                float x = (float) (BlockPos.getX(b) - camX);
+                float y = (float) (BlockPos.getY(b) - camY);
+                float z = (float) (BlockPos.getZ(b) - camZ);
+                box(pose, lines, x, y, z, x + 1, y + 1, z + 1, color);
+            }
+        }
+    }
+
+    /** The twelve edges of a box, as line pairs with their direction as the normal. */
+    static void box(PoseStack.Pose pose, VertexConsumer v, float x0, float y0, float z0, float x1, float y1, float z1, int color) {
+        line(pose, v, x0, y0, z0, x1, y0, z0, color, 1, 0, 0);
+        line(pose, v, x0, y1, z0, x1, y1, z0, color, 1, 0, 0);
+        line(pose, v, x0, y0, z1, x1, y0, z1, color, 1, 0, 0);
+        line(pose, v, x0, y1, z1, x1, y1, z1, color, 1, 0, 0);
+        line(pose, v, x0, y0, z0, x0, y1, z0, color, 0, 1, 0);
+        line(pose, v, x1, y0, z0, x1, y1, z0, color, 0, 1, 0);
+        line(pose, v, x0, y0, z1, x0, y1, z1, color, 0, 1, 0);
+        line(pose, v, x1, y0, z1, x1, y1, z1, color, 0, 1, 0);
+        line(pose, v, x0, y0, z0, x0, y0, z1, color, 0, 0, 1);
+        line(pose, v, x1, y0, z0, x1, y0, z1, color, 0, 0, 1);
+        line(pose, v, x0, y1, z0, x0, y1, z1, color, 0, 0, 1);
+        line(pose, v, x1, y1, z0, x1, y1, z1, color, 0, 0, 1);
+    }
+
+    private static void line(PoseStack.Pose pose, VertexConsumer v, float ax, float ay, float az,
+                             float bx, float by, float bz, int color, float nx, float ny, float nz) {
+        v.addVertex(pose, ax, ay, az).setColor(color).setNormal(pose, nx, ny, nz).setLineWidth(WIDTH);
+        v.addVertex(pose, bx, by, bz).setColor(color).setNormal(pose, nx, ny, nz).setLineWidth(WIDTH);
+    }
+}

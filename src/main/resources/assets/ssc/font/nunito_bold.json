@@ -1,0 +1,11 @@
+{
+	"providers": [
+		{
+			"type": "ttf",
+			"file": "ssc:nunito_bold.ttf",
+			"size": 8,
+			"oversample": 6,
+			"shift": [0, 0]
+		}
+	]
+}

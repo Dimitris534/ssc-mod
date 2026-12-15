@@ -1,0 +1,49 @@
+# How the mod works
+
+## Linking
+
+1. Press I or type `/ssc`. While the mod is not linked, this shows a short link code.
+2. On the SSC website, open Account, press Link account and enter the code.
+3. The mod gets a link token and saves it in `config/ssc.json`. The screen closes by itself.
+
+One SSC account can link several Minecraft accounts: alts, or a company's shop account. Each link is one Minecraft UUID. Removing it on the website stops that account's uploads.
+
+To prove you play the account, the mod asks Mojang to confirm it, the same way a server checks you when you join. See [what it sends](what-it-sends.md#linking).
+
+## Sales history
+
+Thirty seconds after you join, if you are linked, the mod runs `/csn history` page by page and reads each sale line ([`HistoryWalk`](../src/main/java/gg/ssc/capture/HistoryWalk.java)). The lines are hidden from your chat. When it has every page and SSC confirms it booked them, it runs `/csn clear`, so the next walk only holds new sales. SSC drops duplicates, so a walk that runs twice never books a sale twice.
+
+ChestShop words every line from the customer's side: `bought` means your shop sold, `sold you` means your shop bought.
+
+## Shop scans
+
+Sales show what moved. A scan shows what is in the chest right now, including a restock from your own inventory, which is not a sale.
+
+Click a shop's container (not its sign) and ChestShop answers with `Shop Information`. The mod reads that answer when the chest is:
+
+- one of your own registered shops,
+- someone's registered shop that is due a scan (SSC outlines these, and a scan can earn a reward), or
+- a shop you are adding while in register mode.
+
+For any other container it does nothing. A shop scanned recently shows a toast with how long until it is due again.
+
+## Chest capacity
+
+When an owner or manager closes one of their own registered shop chests, the mod reads its slots and sends them. SSC uses this to know how full the shop is, leaving out slots that hold other items.
+
+## In-game screens
+
+Press I for SSC home: Logistics (your locations, chests and stock), Banking and the Market board (what shops are asking to buy or sell, sorted by price, and shops due a scan). Settings there turn the chest outlines, the waypoint and stock alerts on or off.
+
+## Banking
+
+Banking screens show your accounts, their history and open payment requests. Depositing or paying runs the server's own command for you (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
+
+## Updates
+
+Once per game session the mod asks SSC for the newest version. If yours is older, a toast says so. It never downloads or installs anything itself.
+
+## Offline and failures
+
+Events wait in `config/ssc/spool.jsonl` and go up within 10 seconds. If SSC can't be reached, they stay there and the mod tries again, waiting longer each time, up to 5 minutes. They also survive a restart. Each event has its own id, so a resend never counts twice.

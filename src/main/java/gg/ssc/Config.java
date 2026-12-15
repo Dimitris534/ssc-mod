@@ -1,0 +1,97 @@
+package gg.ssc;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import gg.ssc.io.Worker;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * config/ssc.json: where SSC is, and one token per linked Minecraft account, so a
+ * player who switches between alts stays linked on each. Read once at startup and
+ * written on the ssc-io thread.
+ */
+public final class Config {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static Config current = new Config();
+
+    /** The API root; the mod's routes are under /mod. Production by default (ADR-0027); dev sets its own in ssc.json. */
+    public String apiUrl = "https://ssc-os-kappa.vercel.app";
+    /** Minecraft UUID (no dashes, lower case) to that account's link token. */
+    public Map<String, String> tokens = new HashMap<>();
+    /** SSC home's Scannable chests switch: off hides the yellow outlines and the Scan me tags; scanning still pays. */
+    public boolean showScannable = true;
+    /** SSC home's Waypoint switch: off hides the marker without removing it. */
+    public boolean showWaypoint = true;
+    /** SSC home's Stock alerts switch, for owners and managers. */
+    public boolean stockAlerts = true;
+    /** The welcome screen's Never show this again. */
+    public boolean welcomeHidden;
+    /** Testing only: every shop sign on a container shows as due; a click on the container clears it (Chests). */
+    public boolean testOutlines;
+    /** The player's Personalization from SSC, kept so screens match before SSC answers (Look). */
+    public String lookAccent = "ocean";
+    public String lookWallpaper = "night";
+    public String lookTint;
+    /** Research tool, off by default: gg.ssc.dev.Recorder. */
+    public boolean recorder;
+    /** Commands the recorder may run from ssc-run.txt: read-only ones only. */
+    public java.util.List<String> recorderAllow = new java.util.ArrayList<>(java.util.List.of(
+            "help", "la help", "la bank", "lands help", "bal", "balance", "csn help", "csn history", "pay help"));
+    /** Menu items the recorder may click: ones that only show things. */
+    public java.util.List<String> recorderClickAllow = new java.util.ArrayList<>(java.util.List.of(
+            "History", "Open bank", "Next page", "Previous page", "Back", "Close"));
+
+    public static Config get() { return current; }
+
+    public static void load() {
+        Path p = path();
+        try {
+            if (Files.exists(p)) {
+                Config c = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), Config.class);
+                if (c != null) {
+                    if (c.tokens == null) c.tokens = new HashMap<>();
+                    current = c;
+                }
+            }
+        } catch (Exception e) {
+            SscClient.LOG.error("[SSC] config/ssc.json unreadable, using defaults", e);
+        }
+    }
+
+    public static String key(UUID uuid) {
+        return uuid == null ? "" : uuid.toString().replace("-", "").toLowerCase();
+    }
+
+    public String token(UUID uuid) {
+        return tokens.get(key(uuid));
+    }
+
+    public void setToken(UUID uuid, String token) {
+        if (token == null) tokens.remove(key(uuid));
+        else tokens.put(key(uuid), token);
+        save();
+    }
+
+    /** Written to a temp file, then moved, so a crash never leaves half a config. */
+    public void save() {
+        String json = GSON.toJson(this);
+        Worker.run(() -> {
+            Path p = path();
+            Path tmp = p.resolveSibling("ssc.json.tmp");
+            Files.writeString(tmp, json, StandardCharsets.UTF_8);
+            Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        });
+    }
+
+    private static Path path() {
+        return FabricLoader.getInstance().getConfigDir().resolve("ssc.json");
+    }
+}
