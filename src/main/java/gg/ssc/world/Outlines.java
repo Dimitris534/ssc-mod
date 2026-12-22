@@ -14,9 +14,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Outlines on registered chests in view: yellow when a scan pays you, green when up
- * to date, blue for the location you are registering to (design doc, Outlines).
- * One lines submit for all of them, distance-culled, no allocation per frame (the
+ * Outlines on chest shops in view: yellow when a scan pays you, green when up to
+ * date or scanned, blue for the location you are registering to (darker once
+ * opened), faint grey for any other shop not yet scanned (ADR-0045).
+ * One lines submit for all of them, within 100 blocks, no allocation per frame (the
  * renderer is one reused object), and an instant return when this dimension has
  * none (ADR-0023). The nearest few due chests also get a "Scan me" tag with what a
  * scan pays: a small SSC toast card on the HUD, placed over the container, in the
@@ -29,13 +30,19 @@ public final class Outlines {
     private static final int DUE = 0xFFFFFF55;
     private static final int OK = 0xFF55FF55;
     private static final int REG = 0xFF55C8FF;
+    /** Register mode, a chest that is registered and opened once (its filler counted): darker blue. */
+    private static final int REG_DONE = 0xFF1E64D2;
+    /** A shop no location registered, not scanned yet this session (ADR-0045): faint grey. */
+    private static final int FAINT = 0x80C8C8C8;
     static final float WIDTH = 2.0f;
+    /** Outlines show within this many blocks, so a busy market draws only the shops nearby. */
+    static final double RANGE = 100;
 
     /** What this frame's submit draws; the renderer runs later in the same frame. */
     private static Chests.Chest[] frameChests;
     private static double camX, camY, camZ, maxSq;
     private static long nowMinute;
-    private static boolean showDue;
+    private static boolean showDue, test;
     private static int regLoc;
 
     private static final SubmitNodeCollector.CustomGeometryRenderer DRAW = Outlines::draw;
@@ -66,22 +73,31 @@ public final class Outlines {
         camX = cam.x;
         camY = cam.y;
         camZ = cam.z;
-        double max = mc.options.getEffectiveRenderDistance() * 16.0;
+        double max = Math.min(mc.options.getEffectiveRenderDistance() * 16.0, RANGE);
         maxSq = max * max;
-        nowMinute = System.currentTimeMillis() / 60_000;
+        long nowMs = System.currentTimeMillis();
+        nowMinute = nowMs / 60_000;
         showDue = Config.get().showScannable;
+        test = Config.get().testOutlines;
         regLoc = RegisterMode.locationIndex();
         frameChests = chests;
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.lines(), DRAW);
-        if (showDue) tags(ctx, chests);
+        tags(chests, nowMs);
     }
 
-    /** "Scan me" and the pay above the nearest due chests: no allocation once each tag is built. */
-    private static void tags(LevelRenderContext ctx, Chests.Chest[] chests) {
+    /**
+     * The tags above the nearest chests: a note from a scan or registration while it
+     * lasts, else "Scan me" and the pay on a due chest. No allocation once each tag is built.
+     */
+    private static void tags(Chests.Chest[] chests, long nowMs) {
         int n = 0;
         for (Chests.Chest c : chests) {
             long[] boxes = c.boxes;
-            if (boxes == null || c.loc == regLoc || !c.due(nowMinute)) continue;
+            if (boxes == null) continue;
+            boolean note = c.flashUntil > nowMs;
+            // A found shop not scanned yet says "Scan me", with no reward: only registered chests pay.
+            boolean due = c.due(nowMinute);
+            if (!note && (!showDue || c.loc == regLoc || !due)) continue;
             long at = boxes[boxes.length > 1 ? 1 : 0];
             double x = BlockPos.getX(at) + 0.5 - camX, y = BlockPos.getY(at) - camY, z = BlockPos.getZ(at) + 0.5 - camZ;
             double sq = x * x + y * y + z * z;
@@ -112,8 +128,9 @@ public final class Outlines {
      * the nearest sits on top. Colours come from Sk, so they follow Personalization.
      */
     public static void hud(net.minecraft.client.gui.GuiGraphicsExtractor ctx, net.minecraft.client.DeltaTracker tick) {
-        int n = Config.get().showScannable ? shownCount : 0;
+        int n = shownCount;
         if (n == 0) return;
+        long nowMs = System.currentTimeMillis();
         Minecraft mc = Minecraft.getInstance();
         if (mc.gui.screen() != null) return;
         var camera = mc.gameRenderer.mainCamera();
@@ -129,12 +146,17 @@ public final class Outlines {
             VIEW.transform(POINT);
             if (POINT.w <= 0.05f) continue; // behind the camera
             float sx = (POINT.x / POINT.w + 1f) * 0.5f * sw, sy = (1f - POINT.y / POINT.w) * 0.5f * sh;
-            if (c.tag == null) c.tag = tagFor(c);
-            int w = gg.ssc.ui.Sk.width(c.tag) + 2 * TAG_PAD;
+            Component text;
+            if (c.flashUntil > nowMs) text = c.flash;
+            else if (Config.get().showScannable) {
+                if (c.tag == null) c.tag = tagFor(c);
+                text = c.tag;
+            } else continue;
+            int w = gg.ssc.ui.Sk.width(text) + 2 * TAG_PAD;
             int x = Math.round(sx - w / 2f), y = Math.round(sy) - TAG_H;
             if (x + w < 0 || x > sw || y + TAG_H < 0 || y > sh) continue;
             ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CARD, x, y, w, TAG_H, gg.ssc.ui.Sk.BAR);
-            gg.ssc.ui.Sk.text(ctx, c.tag, x + TAG_PAD, y, TAG_H, gg.ssc.ui.Sk.TEXT);
+            gg.ssc.ui.Sk.text(ctx, text, x + TAG_PAD, y, TAG_H, gg.ssc.ui.Sk.TEXT);
         }
     }
 
@@ -153,7 +175,12 @@ public final class Outlines {
             long[] boxes = c.boxes;
             if (boxes == null) continue;
             int color;
-            if (c.loc == regLoc) color = REG;
+            if (c.loc == Chests.FOUND) {
+                if (c.scanned) color = OK;
+                else if (!test) color = FAINT;
+                else if (!showDue) continue;
+                else color = DUE;
+            } else if (c.loc == regLoc) color = c.counted ? REG_DONE : REG;
             else if (c.due(nowMinute)) {
                 if (!showDue) continue;
                 color = DUE;

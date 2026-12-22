@@ -19,7 +19,17 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // ADR-0043: SSC's MCEF fork, its own LGPL jar nested in this one.
+    implementation project(':mcef')
+    include project(':mcef')
+
+    // Tests only; nothing here goes in the jar.
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+test { useJUnitPlatform() }
 
 // Dev tools (gg.ssc.dev: Recorder, Preview) live in src/dev. The jar only takes main,
 // so players never get them; runClient loads both as one mod.
@@ -38,7 +48,13 @@ loom {
         }
     }
     runs {
-        client { source sourceSets.dev }
+        // ssc.desktop turns the in-game desktop on (ADR-0043); release builds leave it off.
+        client {
+            source sourceSets.dev
+            vmArg '-Dssc.desktop=true'
+            // ADR-0044: dev runs work anywhere, singleplayer included.
+            vmArg '-Dssc.anywhere=true'
+        }
     }
 }
 
@@ -63,15 +79,25 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-// ADR-0023: the build fails when the jar passes its size budget.
+// ADR-0023: the build fails when SSC's own part of the jar passes its size budget.
+// ADR-0043: the nested MCEF jar (META-INF/jars/) has a budget of its own.
 tasks.register('checkJarBudget') {
     dependsOn jar
     def jarFile = jar.archiveFile
     def budget = (project.jar_budget_kb as int) * 1024
+    def nestedBudget = (project.mcef_jar_budget_kb as int) * 1024
     doLast {
-        def size = jarFile.get().asFile.length()
-        if (size > budget) throw new GradleException("Jar is ${size.intdiv(1024)} KB, over the ${budget.intdiv(1024)} KB budget (ADR-0023).")
-        println "Jar ${size.intdiv(1024)} KB of ${budget.intdiv(1024)} KB budget."
+        long own = 0
+        long nested = 0
+        new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { zip ->
+            zip.entries().each { e ->
+                if (e.name.startsWith('META-INF/jars/')) nested += e.compressedSize
+                else own += e.compressedSize
+            }
+        }
+        if (own > budget) throw new GradleException("SSC's part of the jar is ${own.intdiv(1024)} KB, over the ${budget.intdiv(1024)} KB budget (ADR-0023).")
+        if (nested > nestedBudget) throw new GradleException("The nested MCEF jar is ${nested.intdiv(1024)} KB, over the ${nestedBudget.intdiv(1024)} KB budget (ADR-0043).")
+        println "SSC ${own.intdiv(1024)} KB of ${budget.intdiv(1024)} KB budget; nested MCEF ${nested.intdiv(1024)} KB of ${nestedBudget.intdiv(1024)} KB."
     }
 }
 build.dependsOn checkJarBudget

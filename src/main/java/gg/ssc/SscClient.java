@@ -44,8 +44,15 @@ public final class SscClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("ssc");
 
     /** The SSC key: I unless rebound (26.3 binds O to Friends), under its own SSC category in Controls. */
+    private static final KeyMapping.Category SSC_KEYS = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ssc", "ssc"));
     private static final KeyMapping KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.ssc.open", InputConstants.Type.KEYBOARD, InputConstants.KEY_I, KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ssc", "ssc"))));
+            "key.ssc.open", InputConstants.Type.KEYBOARD, InputConstants.KEY_I, SSC_KEYS));
+    /** Draws the chest outlines again and refreshes the SSC desktop page. */
+    private static final KeyMapping REFRESH_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.ssc.refresh", InputConstants.Type.KEYBOARD, InputConstants.KEY_R, SSC_KEYS));
+    /** The in-game desktop's cursor key: / unless rebound. While the desktop is pinned it opens the cursor over it instead of chat (ADR-0043). */
+    private static final KeyMapping CURSOR_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.ssc.cursor", InputConstants.Type.KEYBOARD, InputConstants.KEY_SLASH, KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ssc", "desktop"))));
     private static boolean welcomeDue;
     private static boolean openDue;
 
@@ -63,8 +70,11 @@ public final class SscClient implements ClientModInitializer {
     public void onInitializeClient() {
         Config.load();
         gg.ssc.ui.Look.fromConfig();
+        // ADR-0044: the one thing at launch, the list of servers the mod works on. No token.
+        Stoneworks.refresh();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
-            var ssc = literal("ssc").executes(ctx -> {
+            // Off the servers SSC lists, /ssc is not even suggested (ADR-0044).
+            var ssc = literal("ssc").requires(src -> Stoneworks.here()).executes(ctx -> {
                 openSsc();
                 return 1;
             });
@@ -93,13 +103,48 @@ public final class SscClient implements ClientModInitializer {
             }
             dispatcher.register(ssc);
         });
-        ClientReceiveMessageEvents.ALLOW_GAME.register(ChatGate::allow);
-        AttackBlockCallback.EVENT.register(ShopScan::attack);
-        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register(ShopScan::use);
-        LevelRenderEvents.COLLECT_SUBMITS.register(Outlines::render);
-        LevelRenderEvents.COLLECT_SUBMITS.register(Waypoint::render);
+        // ADR-0044: every hook below does nothing off the servers SSC lists.
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            if (!Stoneworks.here()) return true;
+            boolean shown = ChatGate.allow(message, overlay);
+            // Pages that listen hear what the player sees, never what SSC hides.
+            if (shown) gg.ssc.desktop.AppEvents.chat(message, overlay);
+            return shown;
+        });
+        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, at) -> {
+            if (Stoneworks.here()) gg.ssc.desktop.AppEvents.chat(message, false);
+        });
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, dir) ->
+                Stoneworks.here() ? ShopScan.attack(player, level, hand, pos, dir) : net.minecraft.world.InteractionResult.PASS);
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) ->
+                Stoneworks.here() ? ShopScan.use(player, level, hand, hit) : net.minecraft.world.InteractionResult.PASS);
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) Outlines.render(ctx); });
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) Waypoint.render(ctx); });
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) gg.ssc.world.AppMarks.render(ctx); });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            while (KEY.consumeClick()) if (mc.gui.screen() == null) openDue = true;
+            boolean here = Stoneworks.here();
+            while (KEY.consumeClick()) if (here && mc.gui.screen() == null) openDue = true;
+            // The vanilla command key shares / and opens chat on the same tick: swap it for the desktop.
+            boolean cursor = false;
+            while (CURSOR_KEY.consumeClick()) cursor = here;
+            boolean refresh = false;
+            while (REFRESH_KEY.consumeClick()) refresh = here && mc.gui.screen() == null;
+            if (refresh) {
+                Chests.rescan(mc);
+                gg.ssc.desktop.Desktop.refreshPage();
+                mc.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("SSC refreshed"), false);
+            }
+            if (!here) {
+                openDue = false;
+                welcomeDue = false;
+                return;
+            }
+            if (cursor && gg.ssc.desktop.Desktop.alive() && gg.ssc.desktop.Desktop.pinned()
+                    && (mc.gui.screen() == null || mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen))
+                gg.ssc.desktop.Chromium.openDesktop();
+            gg.ssc.desktop.Desktop.tick(mc);
+            gg.ssc.desktop.AppActions.tick(mc);
+            gg.ssc.desktop.AppEvents.tick(mc);
             // Screens open on a tick with no other screen up: after /ssc's chat closes,
             // and after the terrain screen on joining.
             if (mc.gui.screen() == null && mc.player != null) {
@@ -113,13 +158,20 @@ public final class SscClient implements ClientModInitializer {
             }
             Waypoint.tick(mc);
             gg.ssc.capture.ChestOpen.tick(mc);
+            Chests.tick(mc);
         });
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "scan_tags"), gg.ssc.world.Outlines::hud);
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "toasts"), Toasts::render);
-        ClientChunkEvents.CHUNK_LOAD.register(Chests::chunkLoaded);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "scan_tags"), (c, t) -> { if (Stoneworks.here()) gg.ssc.world.Outlines.hud(c, t); });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "desktop"), (c, t) -> { if (Stoneworks.here()) gg.ssc.desktop.Desktop.hud(c, t); });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "app_marks"), (c, t) -> { if (Stoneworks.here()) gg.ssc.world.AppMarks.hud(c, t); });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "app_acting"), (c, t) -> { if (Stoneworks.here()) gg.ssc.desktop.AppActions.hud(c, t); });
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "toasts"), (c, t) -> { if (Stoneworks.here()) Toasts.render(c, t); });
+        ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> { if (Stoneworks.here()) Chests.chunkLoaded(level, chunk); });
         // Anything spooled in an earlier session goes up once the player is in a world,
         // the chest list loads, and the history walk starts 30 s later.
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (!Stoneworks.here()) return;
+            // Chromium for the desktop comes down in the background on the first visit, not at launch.
+            gg.ssc.desktop.Chromium.prepare();
             Uploads.kick();
             Chests.joined();
             gg.ssc.ui.Look.refresh();
@@ -128,6 +180,9 @@ public final class SscClient implements ClientModInitializer {
             gg.ssc.io.UpdateCheck.joined();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            gg.ssc.desktop.Desktop.close();
+            gg.ssc.desktop.AppActions.reset();
+            gg.ssc.world.AppMarks.clearAll();
             HistoryWalk.left();
             gg.ssc.capture.BankRun.stop();
             Screens.Remote.clear();

@@ -66,6 +66,8 @@ public final class Toasts {
 
     /** Safe from any thread. body may be null. */
     public static void show(String id, Kind kind, String title, String body) {
+        // ADR-0044: off the servers SSC lists, the mod says nothing.
+        if (!gg.ssc.Stoneworks.here()) return;
         Worker.toGame(() -> put(id, kind, title, body == null ? null : Component.literal(body).setStyle(REGULAR.withColor(Sk.MUTED)), -1));
     }
 

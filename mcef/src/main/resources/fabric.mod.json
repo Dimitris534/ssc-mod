@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "ssc-mcef",
+	"version": "${version}",
+	"name": "SSC MCEF",
+	"description": "SSC's fork of MCEF (Minecraft Chromium Embedded Framework) for the in-game SSC desktop.",
+	"license": "LGPL-2.1-or-later",
+	"contact": { "sources": "https://github.com/Dimitris534/ssc-mod" },
+	"environment": "client",
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25"
+	}
+}

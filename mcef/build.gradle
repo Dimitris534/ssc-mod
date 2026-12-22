@@ -1,0 +1,54 @@
+// SSC's fork of MCEF (CinemaMod, LGPL-2.1) for Minecraft 26.3, with java-cef
+// (BSD) compiled in. It is its own mod, nested in the SSC jar, so the LGPL code
+// stays in its own jar (ADR-0043, docs/design/ingame-desktop.md).
+plugins {
+    id 'net.fabricmc.fabric-loom'
+    id 'java'
+}
+
+version = '2.1.6-ssc.1'
+group = 'gg.ssc'
+base { archivesName = 'ssc-mcef' }
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_version}"
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test { useJUnitPlatform() }
+
+sourceSets {
+    main {
+        java { srcDir 'java-cef/java' }
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") { expand "version": project.version }
+}
+
+jar {
+    from('LICENSE') { rename { 'LICENSE-MCEF-LGPL-2.1' } }
+    from('java-cef/LICENSE.txt') { rename { 'LICENSE-java-cef' } }
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    // java-cef is upstream code: its warnings are not ours to fix.
+    it.options.compilerArgs += ['-Xlint:none', '-nowarn']
+}

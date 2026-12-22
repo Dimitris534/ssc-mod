@@ -1,4 +1,7 @@
 {
 	"key.ssc.open": "Open SSC",
+	"key.ssc.cursor": "Use the SSC desktop",
+	"key.ssc.refresh": "Refresh SSC outlines and desktop",
+	"key.category.ssc.desktop": "SSC desktop",
 	"key.category.ssc.ssc": "SSC"
 }

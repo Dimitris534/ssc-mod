@@ -40,6 +40,8 @@ public final class RegisterMode {
     }
 
     public static void stop() {
+        // Leaving register mode ends the session: its chests upload in one call now.
+        if (loc >= 0) ShopScan.endNow();
         loc = -1;
         if (repeat != null) repeat.cancel(false);
         repeat = null;

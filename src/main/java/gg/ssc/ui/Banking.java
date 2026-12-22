@@ -324,7 +324,6 @@ final class Banking {
      */
     static final class Deposit extends SscScreen {
         private static final Pattern AMOUNT = Pattern.compile("^\\d{1,13}(\\.\\d{1,2})?$");
-        private static final Pattern ONLY = Pattern.compile("You only have \\$[\\d,]+\\.\\d\\d\\.");
         private final String orgId, accountId, accountName, vault;
         /** True for a claim vault (/la deposit), false for a player vault (/pay). */
         private final boolean claim;
@@ -387,89 +386,20 @@ final class Banking {
                 return;
             }
             sending = true;
-            boolean started = claim
-                    ? gg.ssc.capture.BankRun.run("la deposit " + text + " " + vault, gg.ssc.capture.BankRun.DEPOSIT,
-                            java.util.Set.of(gg.ssc.capture.BankRun.Reply.PUT), this::answered)
-                    : gg.ssc.capture.BankRun.run("pay " + vault + " " + text, gg.ssc.capture.BankRun.PAY,
-                            java.util.Set.of(gg.ssc.capture.BankRun.Reply.PAID), this::answered);
+            boolean started = BankFlows.deposit(orgId, accountId, accountName, claim, vault, text, this::onClose,
+                    new BankFlows.Done() {
+                        @Override
+                        public void ok(String message) {}
+
+                        @Override
+                        public void fail(String message) {
+                            sending = false;
+                            error = message;
+                        }
+                    });
             if (!started) {
                 sending = false;
                 error = "Another banking command is still running. Try again in a moment.";
-            }
-        }
-
-        private void answered(gg.ssc.capture.BankRun.Reply reply, String line) {
-            switch (reply) {
-                case PUT, PAID -> {
-                    // The reply stays in chat; close SSC so the screenshot shows it.
-                    Toasts.show("bank", Toasts.Kind.INFO, "Taking a screenshot for staff", "Wait a moment.");
-                    onClose();
-                    String org = orgId, account = accountId, name = accountName;
-                    Worker.later(1_500, () -> Worker.toGame(() ->
-                            gg.ssc.capture.Proof.take(image -> report(org, account, name, line, image))));
-                }
-                case ONLY_HAVE -> {
-                    sending = false;
-                    java.util.regex.Matcher m = ONLY.matcher(line);
-                    error = m.find() ? m.group() : "You don't have that much.";
-                }
-                case PAY_LOW -> {
-                    sending = false;
-                    error = "You don't have that much.";
-                }
-                case NOT_FOUND -> {
-                    sending = false;
-                    error = "The server doesn't know the player " + vault + ". Tell an admin to check the vault.";
-                }
-                case NO_PERMISSION -> {
-                    sending = false;
-                    error = "The server refused the deposit.";
-                }
-                default -> {
-                    sending = false;
-                    error = claim
-                            ? "No answer from the server. Check the claim with /la bank " + vault + " before you try again."
-                            : "No answer from the server. Check your balance with /bal before you try again.";
-                }
-            }
-        }
-
-        /** The money moved in game; tell SSC, trying a few times, never running the command again. I/O thread. */
-        private static void report(String orgId, String accountId, String accountName, String line, String image) {
-            if (image == null) {
-                gg.ssc.SscClient.LOG.warn("[SSC] deposit not recorded, no screenshot: {}", line);
-                Toasts.show("bank", Toasts.Kind.ERR, "Deposit not recorded",
-                        "The money went to the vault, but the screenshot failed. Ask staff to add it.");
-                return;
-            }
-            JsonObject body = new JsonObject();
-            body.addProperty("org", orgId);
-            body.addProperty("account", accountId);
-            body.addProperty("host", rawHost());
-            body.addProperty("line", line);
-            body.addProperty("clientRef", java.util.UUID.randomUUID().toString());
-            body.addProperty("image", image);
-            String token = token();
-            Api.Reply r = null;
-            for (int i = 0; i < 3 && (r == null || r.status() >= 500); i++) {
-                try {
-                    if (i > 0) Thread.sleep(2_000);
-                    r = Api.call("POST", "/bank/deposits", body, token, null);
-                } catch (IOException ignored) {
-                    // Tried again.
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-            if (r != null && r.ok()) {
-                Toasts.show("bank", Toasts.Kind.OK, "Deposit sent to staff", "You get a Discord DM once they approve it.");
-                Worker.toGame(() -> Screens.Remote.load(boardPath()));
-            } else {
-                gg.ssc.SscClient.LOG.warn("[SSC] deposit not recorded: {}", line);
-                Toasts.show("bank", Toasts.Kind.ERR, "Deposit not recorded",
-                        r == null ? "The money went to the vault, but SSC couldn't be reached. Ask staff to add it."
-                                : r.reason("The money went to the vault, but SSC couldn't record it.") + " Ask staff to add it.");
             }
         }
     }
@@ -484,7 +414,7 @@ final class Banking {
     static final class Pay extends SscScreen {
         private final String orgId, ign, name, total, claim;
         private final int count;
-        private String error, withdrawLine, skipped;
+        private String error;
         private boolean sending;
 
         Pay(Screen parent, String orgId, String ign, String name, String total, int count, String claim) {
@@ -514,78 +444,23 @@ final class Banking {
             if (sending) return;
             sending = true;
             error = null;
-            withdrawLine = null;
-            skipped = null;
-            boolean started = claim != null
-                    ? gg.ssc.capture.BankRun.run("la withdraw " + total + " " + claim, gg.ssc.capture.BankRun.WITHDRAW, this::withdrawn)
-                    : pay();
+            boolean started = BankFlows.pay(orgId, ign, name, total, claim, new BankFlows.Done() {
+                @Override
+                public void ok(String message) {
+                    sending = false;
+                    if (minecraft != null && minecraft.gui.screen() == Pay.this) back();
+                }
+
+                @Override
+                public void fail(String message) {
+                    sending = false;
+                    error = message;
+                }
+            });
             if (!started) {
                 sending = false;
                 error = "Another banking command is still running. Try again in a moment.";
             }
-        }
-
-        private void withdrawn(gg.ssc.capture.BankRun.Reply reply, String line) {
-            switch (reply) {
-                case TOOK -> withdrawLine = line;
-                case ROLE -> skipped = "your role can't take money out of " + claim + ".";
-                case OVER -> skipped = claim + " doesn't hold that much.";
-                case NO_PERMISSION -> skipped = "you can't take money out of " + claim + ".";
-                default -> {
-                    sending = false;
-                    error = "No answer to /la withdraw. Check your wallet before you try again.";
-                    return;
-                }
-            }
-            if (!pay()) {
-                sending = false;
-                error = (withdrawLine != null ? "The money is in your wallet now. " : "") + "Pay " + ign + " by hand.";
-            }
-        }
-
-        private boolean pay() {
-            return gg.ssc.capture.BankRun.run("pay " + ign + " " + total, gg.ssc.capture.BankRun.PAY, this::paid);
-        }
-
-        private void paid(gg.ssc.capture.BankRun.Reply reply, String line) {
-            if (reply != gg.ssc.capture.BankRun.Reply.PAID) {
-                sending = false;
-                String why = switch (reply) {
-                    case PAY_LOW -> "You don't have enough money to pay this.";
-                    case NOT_FOUND -> "The server can't find " + ign + ".";
-                    case NO_PERMISSION -> "The server refused /pay.";
-                    default -> "No answer to /pay. Check your wallet before you try again.";
-                };
-                error = (withdrawLine != null ? "The money is in your wallet now. " : "") + why;
-                return;
-            }
-            JsonObject body = new JsonObject();
-            body.addProperty("ign", ign);
-            body.addProperty("total", total);
-            body.addProperty("payLine", line);
-            if (withdrawLine != null) body.addProperty("withdrawLine", withdrawLine);
-            String token = token();
-            Worker.run(() -> {
-                Api.Reply r = null;
-                try {
-                    r = Api.call("POST", "/bank/" + orgId + "/requests/paid", body, token, null);
-                } catch (IOException ignored) {
-                    // Shown below.
-                }
-                Api.Reply reply2 = r;
-                Worker.toGame(() -> {
-                    sending = false;
-                    if (reply2 != null && reply2.ok()) {
-                        Toasts.show("bank", Toasts.Kind.OK, "Paid " + name, skipped == null ? null : "From your own money: " + skipped);
-                        Screens.Remote.load("/bank/" + orgId + "/requests");
-                        Screens.Remote.load(boardPath());
-                        if (minecraft != null && minecraft.gui.screen() == this) back();
-                    } else {
-                        error = (reply2 == null ? "Paid in game, but SSC couldn't be reached." : reply2.reason("Paid in game, but SSC couldn't mark it."))
-                                + " Mark the requests paid on the website.";
-                    }
-                });
-            });
         }
     }
 

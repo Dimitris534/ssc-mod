@@ -26,10 +26,27 @@ public final class Config {
     public String apiUrl = "https://ssc-os-kappa.vercel.app";
     /** Minecraft UUID (no dashes, lower case) to that account's link token. */
     public Map<String, String> tokens = new HashMap<>();
+    /** The servers the mod works on (ADR-0044), as SSC last listed them; anywhere else it does nothing. */
+    public java.util.List<String> serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
+    /** Testing: turns the in-game SSC desktop on, as -Dssc.desktop=true does (ADR-0043). Off by default. */
+    public boolean desktop;
+    /** Where the in-game desktop sits: x, y, width, height as shares of the screen (0 to 1). Null means full screen. */
+    public float[] desktopRect;
+    /** The in-game desktop stays on screen while playing; the cursor key (/) uses it. */
+    public boolean desktopPinned;
+    /** Sites the player let use the game bridge in the SSC desktop: origin to levels ("read", "world"). ADR-0043. */
+    public Map<String, java.util.List<String>> bridgeGrants = new HashMap<>();
+    /**
+     * Money third-party apps spent through commands today, by app origin:
+     * "YYYY-MM-DD amount". Counts toward the player's daily limit in Auto mode.
+     */
+    public Map<String, String> appSpend = new HashMap<>();
     /** SSC home's Scannable chests switch: off hides the yellow outlines and the Scan me tags; scanning still pays. */
     public boolean showScannable = true;
     /** SSC home's Waypoint switch: off hides the marker without removing it. */
     public boolean showWaypoint = true;
+    /** Most pixels the in-game desktop's page is drawn with, top to bottom (Personalization). */
+    public int desktopResolution = 720;
     /** SSC home's Stock alerts switch, for owners and managers. */
     public boolean stockAlerts = true;
     /** The welcome screen's Never show this again. */
@@ -58,6 +75,9 @@ public final class Config {
                 Config c = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), Config.class);
                 if (c != null) {
                     if (c.tokens == null) c.tokens = new HashMap<>();
+                    if (c.bridgeGrants == null) c.bridgeGrants = new HashMap<>();
+                    if (c.serverHosts == null || c.serverHosts.isEmpty())
+                        c.serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
                     current = c;
                 }
             }

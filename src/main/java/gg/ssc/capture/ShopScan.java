@@ -6,7 +6,9 @@ import gg.ssc.io.Api;
 import gg.ssc.io.Uploads;
 import gg.ssc.io.Worker;
 import gg.ssc.link.Link;
+import gg.ssc.ui.Sk;
 import gg.ssc.ui.Toasts;
+import net.minecraft.network.chat.Component;
 import gg.ssc.world.Chests;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.client.Minecraft;
@@ -32,7 +34,8 @@ import java.util.regex.Pattern;
  * 2026-11-28). The mod finds the sign the container belongs to, reads the reply only
  * for chests SSC can use, and decides as
  * the design doc's table says: your chest or a due one is sent and kept out of chat;
- * one that isn't due says when it will be; any other is left alone. In register mode
+ * one that isn't due says when it will be; a shop no location registered is sent for
+ * Market board with the claim the player stands in (ADR-0045). In register mode
  * an unregistered chest joins the picked location, and Ctrl+left click (on the
  * container or the sign) removes a registered one. Game thread only.
  */
@@ -49,7 +52,8 @@ public final class ShopScan {
     private static final Pattern ITEM = Pattern.compile("^\\s*Item:\\s*(.+?)\\s*$");
     private static final Pattern OWNER = Pattern.compile("^\\s*Owner:\\s*(\\S+)\\s*$");
 
-    private enum Why { MINE, DUE, REGISTER }
+    /** MARKET: a shop no location registered, scanned for Market board only (ADR-0045). */
+    private enum Why { MINE, DUE, REGISTER, MARKET }
 
     // The click waiting for its reply.
     private static BlockPos pendingSign;
@@ -57,6 +61,7 @@ public final class ShopScan {
     private static Why pendingWhy;
     private static Chests.Chest pendingChest;
     private static int pendingSlots;
+    private static String pendingClaim;
     private static long pendingAt;
     private static List<String> block;
     private static boolean blockHasPrice;
@@ -91,7 +96,6 @@ public final class ShopScan {
         boolean onSign = world.getBlockState(pos).getBlock() instanceof SignBlock;
         BlockPos sign = onSign ? pos.immutable() : shopSign(world, pos);
         if (sign == null) return InteractionResult.PASS;
-        if (!onSign) Chests.testClear(world, sign);
         if (!Link.linked()) return InteractionResult.PASS;
 
         Chests.Chest chest = Chests.at(world, sign);
@@ -114,8 +118,8 @@ public final class ShopScan {
         BlockPos pos2 = sign;
         Why why;
         if (chest == null) {
-            if (!RegisterMode.on()) return InteractionResult.PASS;
-            why = Why.REGISTER;
+            // Any other shop is scanned for Market board.
+            why = RegisterMode.on() ? Why.REGISTER : Why.MARKET;
         } else {
             Chests.Location loc = Chests.location(chest.loc);
             long nowMinute = now / 60_000;
@@ -124,7 +128,7 @@ public final class ShopScan {
             else {
                 if (chest.dueAtMinute >= 0) {
                     long hours = Math.max(1, (chest.dueAtMinute - nowMinute + 59) / 60);
-                    Toasts.show("scan", "Up to date", "Due again in " + hours + (hours == 1 ? " hour" : " hours"));
+                    chest.flash(note("Up to date, due in " + hours + (hours == 1 ? " hour" : " hours")), NOTE_MS);
                 }
                 return InteractionResult.PASS;
             }
@@ -134,6 +138,7 @@ public final class ShopScan {
         pendingWhy = why;
         pendingChest = chest;
         pendingSlots = slotsOf(world, pos);
+        pendingClaim = gg.ssc.world.Claim.current();
         pendingAt = now;
         block = null;
         return InteractionResult.PASS;
@@ -161,9 +166,13 @@ public final class ShopScan {
         return null;
     }
 
-    /** The container's slots: 54 for a double chest, else its own size (27 for a chest or barrel). */
+    /**
+     * The container's slots: 54 for a double chest or a barrel, else its own size (27 for
+     * a chest). Stoneworks gives barrels 54 slots, but the client's barrel says vanilla's 27.
+     */
     private static int slotsOf(Level world, BlockPos box) {
         net.minecraft.world.level.block.state.BlockState s = world.getBlockState(box);
+        if (s.getBlock() instanceof net.minecraft.world.level.block.BarrelBlock) return 54;
         if (s.getBlock() instanceof net.minecraft.world.level.block.ChestBlock
                 && s.getValue(net.minecraft.world.level.block.ChestBlock.TYPE) != net.minecraft.world.level.block.state.properties.ChestType.SINGLE)
             return 54;
@@ -242,6 +251,8 @@ public final class ShopScan {
             scanId = UUID.randomUUID().toString();
             sessionCount = 0;
             sessionCents = 0;
+            // The whole session goes up in one call when it ends, not while the player scans.
+            Uploads.hold();
         }
         JsonObject e = new JsonObject();
         e.addProperty("x", sign.getX());
@@ -253,24 +264,43 @@ public final class ShopScan {
         if (slots > 0 && slots <= 54) e.addProperty("slots", slots);
         int stack = stackOf(item);
         if (stack > 0) e.addProperty("stack", stack);
+        if (pendingClaim != null && pendingClaim.length() <= 120) e.addProperty("claim", pendingClaim);
         Uploads.send("shop_info", String.join("\n", lines), e);
 
         sessionCount++;
-        if (why == Why.DUE && chest != null) sessionCents += chest.rewardCents;
-        if (chest != null) chest.scanned = true;
+        // The result shows in the tag above the chest and the count in the action bar, not in toasts.
+        if (chest != null) {
+            chest.scanned = true;
+            Component done = note("Scanned");
+            if (why == Why.DUE && chest.rewardCents > 0) {
+                sessionCents += chest.rewardCents;
+                done = done.copy().append(Component.literal("  +" + coins(chest.rewardCents)).setStyle(Sk.SMALL_BOLD.withColor(Sk.MONEY)));
+            }
+            chest.flash(done, NOTE_MS);
+        }
+        if (why == Why.MARKET) {
+            Level world = Minecraft.getInstance().level;
+            Chests.Chest shop = world == null ? null : Chests.foundScanned(world, sign);
+            if (shop != null) shop.flash(note("Scanned for Market board"), NOTE_MS);
+        }
         // Filler can only be counted from inside: ask the owner once per chest.
         if (why == Why.MINE && chest != null && !chest.counted && !chest.reminded) {
             chest.reminded = true;
-            Toasts.show("filler", "Open this chest once", "So SSC can leave filler items out of how full it is");
+            chest.flash(note("Open it once to count filler"), LONG_NOTE_MS);
         }
         if (why == Why.REGISTER) {
             Level world = Minecraft.getInstance().level;
-            if (world != null) Chests.addLocal(world, sign, RegisterMode.locationIndex());
+            if (world != null) {
+                // Filler can only be counted from inside: say so on the first click.
+                Chests.Chest added = Chests.addLocal(world, sign, RegisterMode.locationIndex());
+                added.reminded = true;
+                added.flash(note("Registered. Now open it once"), LONG_NOTE_MS);
+            }
             RegisterMode.addedOne();
+        } else if (!RegisterMode.on()) {
+            String line = sessionCount + " scanned" + (sessionCents > 0 ? ", +" + coins(sessionCents) + " coins" : "");
+            Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(line), false);
         }
-        String title = item + (why == Why.REGISTER ? " registered" : " scanned");
-        if (sessionCents > 0) Toasts.money("scan", title, sessionCount + " so far, ", "+" + coins(sessionCents) + " coins");
-        else Toasts.show("scan", Toasts.Kind.OK, title, sessionCount + " so far");
 
         if (sessionTimer != null) sessionTimer.cancel(false);
         String id = scanId;
@@ -282,12 +312,27 @@ public final class ShopScan {
         JsonObject e = new JsonObject();
         e.addProperty("scanId", id);
         Uploads.send("scan_done", "", e);
+        Uploads.release();
         scanId = null;
     }
 
+    /** Ends the scan session at once (register mode stopped), so its scans upload now. */
+    public static void endNow() {
+        if (scanId == null) return;
+        if (sessionTimer != null) sessionTimer.cancel(false);
+        endSession(scanId);
+    }
+
+    /**
+     * Ctrl+click in register mode: the outline goes at once, then SSC is told. A chest
+     * registered this session may still be in the spool, so the spool goes up first.
+     * If SSC refuses, the outline comes back.
+     */
     private static void remove(Level world, BlockPos sign) {
         String dim = Chests.dimOf(world);
         String token = Config.get().token(Minecraft.getInstance().getUser().getProfileId());
+        Chests.Chest gone = Chests.removeLocal(world, sign);
+        Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal("Chest removed"), false);
         Worker.run(() -> {
             JsonObject body = new JsonObject();
             body.addProperty("dim", dim);
@@ -296,23 +341,34 @@ public final class ShopScan {
             body.addProperty("z", sign.getZ());
             Api.Reply r;
             try {
+                if (!Uploads.flushNow()) throw new IOException("spool not sent");
                 r = Api.call("POST", "/chests/remove", body, token, null);
             } catch (IOException ex) {
+                undoRemove(dim, gone);
                 Toasts.show("scan", Toasts.Kind.WARN, "Can't reach SSC", "The chest was not removed");
                 return;
             }
-            if (r.ok()) {
-                Worker.toGame(() -> {
-                    Chests.removeLocal(world, sign);
-                    Toasts.show("scan", Toasts.Kind.OK, "Chest removed", null);
-                });
-            } else Toasts.show("scan", Toasts.Kind.ERR, "Not removed", r.reason("SSC refused it."));
+            if (!r.ok()) {
+                undoRemove(dim, gone);
+                Toasts.show("scan", Toasts.Kind.ERR, "Not removed", r.reason("SSC refused it."));
+            }
         });
+    }
+
+    private static void undoRemove(String dim, Chests.Chest gone) {
+        if (gone != null) Worker.toGame(() -> Chests.restoreLocal(dim, gone));
     }
 
     private static boolean ctrlDown() {
         return InputConstants.isKeyDown(InputConstants.KEY_LCONTROL)
                 || InputConstants.isKeyDown(InputConstants.KEY_RCONTROL);
+    }
+
+    private static final long NOTE_MS = 3_000, LONG_NOTE_MS = 6_000;
+
+    /** A note for the tag above a chest, in the tag's own style. */
+    private static Component note(String text) {
+        return Component.literal(text).setStyle(Sk.SMALL_BOLD);
     }
 
     /** 15000 cents to "150", 1550 to "15.50". */

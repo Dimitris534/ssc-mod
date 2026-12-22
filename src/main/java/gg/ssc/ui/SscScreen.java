@@ -175,6 +175,21 @@ public abstract class SscScreen extends Screen {
     /** True on a screen with a text field, so the SSC key types instead of closing. */
     protected boolean takesText() { return false; }
 
+    // 26.3 reads keys through SDL, which sends typed characters only while text input
+    // is on. Minecraft turns it on for its own text boxes; screens with a field need it too.
+    @Override
+    public void added() {
+        super.added();
+        // added() runs before init(), so the minecraft field may not be set yet.
+        if (takesText()) net.minecraft.client.Minecraft.getInstance().textInputManager().startTextInput(this);
+    }
+
+    @Override
+    public void removed() {
+        net.minecraft.client.Minecraft.getInstance().textInputManager().stopTextInput(this);
+        super.removed();
+    }
+
     @Override
     public boolean charTyped(CharacterEvent input) {
         if (typed(input.codepoint())) return true;
