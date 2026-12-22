@@ -59,4 +59,16 @@ The mod uses one background thread, does no work per frame while nothing is on s
 
 SSC builds the mod in its private main repository and copies each release here unchanged, with a commit that names the source commit. Code comments that cite `ADR-00xx` refer to the team's internal decision log.
 
+`command-patterns.json` at the root is a copy of the test vectors SSC's API runs too, so the mod and SSC agree on which commands an app may run.
+
+## License
+
+Copyright (c) 2026 SSC (Stoneworks Software Company).
+
+The mod is free software under the GNU Lesser General Public License, version 3 only ([LICENSE](LICENSE), which builds on the GPL in [COPYING](COPYING)). You may use, change and share it, and ship your own builds. A changed copy of the mod has to stay under the LGPL, with its source available. Other mods may link against it under any licence.
+
+The bundled MCEF in `mcef/` is LGPL-2.1-or-later, and its java-cef part is BSD-licensed; see the licence files in that folder. Nunito is under the SIL Open Font License (`src/main/resources/licenses/nunito-ofl.txt`).
+
+Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Found a security problem? See [SECURITY.md](SECURITY.md). The license is in [LICENSE](LICENSE): you may read, build and run the code, but not reuse or redistribute it.

@@ -70,6 +70,11 @@ tasks.withType(AbstractArchiveTask).configureEach {
     reproducibleFileOrder = true
 }
 
+// LGPL-3.0 (ADR-0050): every jar carries the licence texts.
+jar {
+    from(["LICENSE", "COPYING"]) { into "META-INF" }
+}
+
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
 }

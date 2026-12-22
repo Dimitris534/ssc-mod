@@ -1,0 +1,101 @@
+{
+	"patterns": [
+		{ "pattern": "pay <to:player> <amount:money>", "valid": true },
+		{ "pattern": "shop buy <item:item> <qty:int:1-64>", "valid": true },
+		{ "pattern": "town deposit <amount:money>", "valid": true },
+		{ "pattern": "msg <to:player> <message:text>", "valid": true },
+		{ "pattern": "spawn", "valid": true },
+		{ "pattern": "<to:player> pay", "valid": false },
+		{ "pattern": "msg <message:text> <to:player>", "valid": false },
+		{ "pattern": "Pay <to:player>", "valid": false },
+		{ "pattern": "pay <to:gold>", "valid": false },
+		{ "pattern": "pay <amount:int:9-1>", "valid": false },
+		{ "pattern": "pay  <to:player>", "valid": false },
+		{ "pattern": " pay", "valid": false },
+		{ "pattern": "", "valid": false }
+	],
+	"commands": [
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "/pay Steve 250",
+			"money": 250
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve 12.50",
+			"money": 12.5
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "PAY Steve 1",
+			"money": 1
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve 1k",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve 1e9",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve 1,000",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve -5",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve 5 extra",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay Steve",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay  Steve 5",
+			"money": null
+		},
+		{
+			"pattern": "pay <to:player> <amount:money>",
+			"command": "pay @a 5",
+			"money": null
+		},
+		{
+			"pattern": "shop buy <item:item> <qty:int:1-64>",
+			"command": "shop buy minecraft:diamond 64",
+			"money": 0
+		},
+		{
+			"pattern": "shop buy <item:item> <qty:int:1-64>",
+			"command": "shop buy diamond 65",
+			"money": null
+		},
+		{
+			"pattern": "shop buy <item:item> <qty:int:1-64>",
+			"command": "shop sell diamond 5",
+			"money": null
+		},
+		{
+			"pattern": "msg <to:player> <message:text>",
+			"command": "msg Steve see you at the market",
+			"money": 0
+		},
+		{
+			"pattern": "msg <to:player> <message:text>",
+			"command": "msg Steve",
+			"money": null
+		},
+		{ "pattern": "spawn", "command": "/spawn", "money": 0 },
+		{ "pattern": "spawn", "command": "spawn now", "money": null }
+	]
+}

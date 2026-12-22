@@ -15,7 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /** The same vectors the API's command-patterns test runs, so the mod and SSC agree. */
 class CommandPatternTest {
     private static JsonObject vectors() throws IOException {
-        return JsonParser.parseString(Files.readString(Path.of("../../packages/shared/command-patterns.json"))).getAsJsonObject();
+        // In SSC-OS the file lives in packages/shared; the public ssc-mod repository gets
+        // a copy at its root from scripts/publish-mod-source.ps1.
+        Path monorepo = Path.of("../../packages/shared/command-patterns.json");
+        Path file = Files.exists(monorepo) ? monorepo : Path.of("command-patterns.json");
+        return JsonParser.parseString(Files.readString(file)).getAsJsonObject();
     }
 
     @Test

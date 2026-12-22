@@ -4,7 +4,7 @@
 	"version": "${version}",
 	"name": "SSC",
 	"description": "Stoneworks Software Company in game: Logistics, Banking and Market board, fed from ChestShop.",
-	"license": "ARR",
+	"license": "LGPL-3.0-only",
 	"contact": { "sources": "https://github.com/Dimitris534/ssc-mod" },
 	"environment": "client",
 	"entrypoints": { "client": ["gg.ssc.SscClient"] },
