@@ -178,6 +178,7 @@ public final class SscClient implements ClientModInitializer {
             welcomeDue = !Config.get().welcomeHidden;
             HistoryWalk.joined();
             gg.ssc.io.UpdateCheck.joined();
+            gg.ssc.io.ItemRegistry.joined();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             gg.ssc.desktop.Desktop.close();

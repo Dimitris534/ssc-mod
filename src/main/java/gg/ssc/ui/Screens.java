@@ -18,8 +18,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 
 import java.io.IOException;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.TreeMap;
 import java.net.URLEncoder;
@@ -417,13 +415,13 @@ public final class Screens {
     // ---------- Market board ----------
 
     /**
-     * Market board in game (design doc, Market board in game): three pills pick High
-     * demand, Low demand or Scan. An item row unfolds to its shops, the best price first;
-     * a Scan row unfolds to the location's due chests. Shops on this server sort first
-     * and get Show waypoint; shops elsewhere show their spawn command to copy.
+     * Market board in game (design doc, Market board in game): two pills pick High
+     * demand or Low demand. An item row unfolds to its shops, the best price first.
+     * Shops on this server sort first and get Show waypoint; shops elsewhere show
+     * their spawn command to copy.
      */
     public static final class Market extends SscScreen {
-        private static final List<String> TABS = List.of("High demand", "Low demand", "Scan");
+        private static final List<String> TABS = List.of("High demand", "Low demand");
         private final String path = "/market?host=" + Remote.host();
         String tab = "High demand";
         String open;
@@ -446,29 +444,24 @@ public final class Screens {
         @Override
         protected void body(Ui ui) {
             ui.pills(TABS, tab, this::pick);
-            boolean scan = tab.equals("Scan");
             boolean high = tab.equals("High demand");
-            ui.sub(scan ? "Shops paying for scans. Click their chests or barrels to scan them; the owner approves your pay."
-                    : high ? "Shops running low on something they buy, the best price first."
+            ui.sub(high ? "Shops running low on something they buy, the best price first."
                     : "Shops with plenty of something they sell, the lowest price first.");
             JsonObject data = Remote.get(path);
             if (data == null) {
                 if (Remote.failed(path)) ui.empty("Can't reach SSC. Try again in a minute.");
-                else ui.skeleton(List.of(scan ? "Location" : "Item"), 4);
+                else ui.skeleton(List.of("Item"), 4);
                 return;
             }
             List<List<Ui.Cell>> rows = new ArrayList<>();
             List<Runnable> clicks = new ArrayList<>();
             Set<Integer> sub = new HashSet<>(), opened = new HashSet<>();
-            if (scan) scanRows(data.getAsJsonArray("scans"), rows, clicks, sub, opened);
-            else demandRows(data.getAsJsonArray("requests"), high, rows, clicks, sub, opened);
+            demandRows(data.getAsJsonArray("requests"), high, rows, clicks, sub, opened);
             if (rows.isEmpty()) {
-                ui.empty(scan ? "No shop is paying for scans right now."
-                        : high ? "No shop is short of anything right now." : "No shop is overstocked right now.");
+                ui.empty(high ? "No shop is short of anything right now." : "No shop is overstocked right now.");
                 return;
             }
-            List<String> head = scan ? List.of("Location", "Pays", "Oldest scan", "")
-                    : List.of("Item", "Best price", high ? "Wants" : "Has", "");
+            List<String> head = List.of("Item", "Best price", high ? "Wants" : "Has", "");
             maxScroll = ui.table(head, rows, clicks, sub, opened, 6, scroll);
         }
 
@@ -515,48 +508,6 @@ public final class Screens {
             }
         }
 
-        /** Scan: one row per paying location, unfolding to its due chests. */
-        private void scanRows(JsonArray scans, List<List<Ui.Cell>> rows, List<Runnable> clicks,
-                              Set<Integer> sub, Set<Integer> opened) {
-            List<JsonObject> list = new ArrayList<>();
-            for (JsonElement e : scans) list.add(e.getAsJsonObject());
-            list.sort(Comparator.comparing((JsonObject s) -> !s.get("here").getAsBoolean())
-                    .thenComparing(s -> s.getAsJsonObject("location").get("name").getAsString()));
-            for (JsonObject s : list) {
-                JsonObject loc = s.getAsJsonObject("location");
-                JsonArray chests = s.getAsJsonArray("chests");
-                String name = loc.get("name").getAsString();
-                String oldest = null;
-                for (JsonElement c : chests) {
-                    String at = c.getAsJsonObject().get("lastScannedAt").getAsString();
-                    if (oldest == null || at.compareTo(oldest) < 0) oldest = at;
-                }
-                int n = chests.size();
-                long rewardCents = Math.round(Double.parseDouble(s.get("reward").getAsString()) * 100);
-                rows.add(List.of(
-                        Ui.Cell.of(named(name, s.get("server").getAsString() + ", " + n + (n == 1 ? " chest due" : " chests due"))),
-                        Ui.Cell.of(Component.literal(coins(rewardCents)).setStyle(Sk.BOLD.withColor(Sk.MONEY))
-                                .append(Component.literal(" a chest").setStyle(Sk.SMALL.withColor(Sk.MUTED)))),
-                        Ui.Cell.of(Sk.t(oldest == null ? "" : ago(oldest), Sk.SMALL)),
-                        Ui.Cell.of(Sk.t("", Sk.SMALL))));
-                clicks.add(() -> toggle(name));
-                if (!name.equals(open)) continue;
-                opened.add(rows.size() - 1);
-                for (JsonElement e : chests) {
-                    JsonObject c = e.getAsJsonObject();
-                    String item = c.get("item").getAsString();
-                    String pos = c.get("x").getAsInt() + " " + c.get("y").getAsInt() + " " + c.get("z").getAsInt();
-                    sub.add(rows.size());
-                    rows.add(List.of(
-                            Ui.Cell.of(named(item, pos)),
-                            Ui.Cell.of(Sk.t("", Sk.SMALL)),
-                            Ui.Cell.of(Sk.t(ago(c.get("lastScannedAt").getAsString()), Sk.SMALL)),
-                            goThere(s.get("here").getAsBoolean(), loc, c, item)));
-                    clicks.add(null);
-                }
-            }
-        }
-
         /** Show waypoint for a shop on this server, its spawn command for one elsewhere. */
         private Ui.Cell goThere(boolean here, JsonObject loc, JsonObject chest, String item) {
             if (here) {
@@ -594,15 +545,6 @@ public final class Screens {
             if (d == null || d.isJsonNull()) return 0;
             JsonObject o = d.getAsJsonObject();
             return Double.parseDouble(o.get("price").getAsString()) / o.get("amount").getAsInt();
-        }
-
-        /** "8 days ago", "3 hours ago". */
-        private static String ago(String iso) {
-            Duration d = Duration.between(Instant.parse(iso), Instant.now());
-            long days = d.toDays();
-            if (days >= 1) return days + (days == 1 ? " day ago" : " days ago");
-            long hours = Math.max(1, d.toHours());
-            return hours + (hours == 1 ? " hour ago" : " hours ago");
         }
     }
 

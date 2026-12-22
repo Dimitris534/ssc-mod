@@ -14,14 +14,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Outlines on chest shops in view: yellow when a scan pays you, green when up to
+ * Outlines on chest shops in view: yellow when due for a scan, green when up to
  * date or scanned, blue for the location you are registering to (darker once
- * opened), faint grey for any other shop not yet scanned (ADR-0045).
+ * opened), faint grey for any other shop not yet scanned (ADR-0045). The
+ * Scannable chests switch hides yellow, green and the tags (ADR-0048).
  * One lines submit for all of them, within 100 blocks, no allocation per frame (the
  * renderer is one reused object), and an instant return when this dimension has
- * none (ADR-0023). The nearest few due chests also get a "Scan me" tag with what a
- * scan pays: a small SSC toast card on the HUD, placed over the container, in the
- * player's Personalization colours.
+ * none (ADR-0023). The nearest few due chests also get a "Scan me" tag: a small
+ * SSC toast card on the HUD, placed over the container, in the player's
+ * Personalization colours.
  */
 public final class Outlines {
     private Outlines() {}
@@ -87,7 +88,7 @@ public final class Outlines {
 
     /**
      * The tags above the nearest chests: a note from a scan or registration while it
-     * lasts, else "Scan me" and the pay on a due chest. No allocation once each tag is built.
+     * lasts, else "Scan me" on a due chest. No allocation once each tag is built.
      */
     private static void tags(Chests.Chest[] chests, long nowMs) {
         int n = 0;
@@ -95,7 +96,7 @@ public final class Outlines {
             long[] boxes = c.boxes;
             if (boxes == null) continue;
             boolean note = c.flashUntil > nowMs;
-            // A found shop not scanned yet says "Scan me", with no reward: only registered chests pay.
+            // A found shop not scanned yet says "Scan me" too.
             boolean due = c.due(nowMinute);
             if (!note && (!showDue || c.loc == regLoc || !due)) continue;
             long at = boxes[boxes.length > 1 ? 1 : 0];
@@ -161,11 +162,7 @@ public final class Outlines {
     }
 
     private static Component tagFor(Chests.Chest c) {
-        Component tag = Component.literal("Scan me").setStyle(gg.ssc.ui.Sk.SMALL_BOLD);
-        if (c.rewardCents <= 0) return tag;
-        long cents = c.rewardCents;
-        String coins = String.format("%,d", cents / 100) + (cents % 100 == 0 ? "" : String.format(".%02d", cents % 100));
-        return tag.copy().append(Component.literal("  +" + coins).setStyle(gg.ssc.ui.Sk.SMALL_BOLD.withColor(gg.ssc.ui.Sk.MONEY)));
+        return Component.literal("Scan me").setStyle(gg.ssc.ui.Sk.SMALL_BOLD);
     }
 
     private static void draw(PoseStack.Pose pose, VertexConsumer lines) {
@@ -176,15 +173,15 @@ public final class Outlines {
             if (boxes == null) continue;
             int color;
             if (c.loc == Chests.FOUND) {
-                if (c.scanned) color = OK;
-                else if (!test) color = FAINT;
+                if (c.scanned) {
+                    if (!showDue) continue;
+                    color = OK;
+                } else if (!test) color = FAINT;
                 else if (!showDue) continue;
                 else color = DUE;
             } else if (c.loc == regLoc) color = c.counted ? REG_DONE : REG;
-            else if (c.due(nowMinute)) {
-                if (!showDue) continue;
-                color = DUE;
-            } else color = OK;
+            else if (!showDue) continue; // the switch hides yellow and green alike
+            else color = c.due(nowMinute) ? DUE : OK;
             // The sign is first: when it's out of range, the whole chest is.
             long sign = boxes[0];
             double sx = BlockPos.getX(sign) - camX;

@@ -45,21 +45,13 @@ public final class Preview {
     }
 
     private static void seed() {
-        String days8 = java.time.Instant.now().minus(java.time.Duration.ofDays(8)).toString();
-        String days9 = java.time.Instant.now().minus(java.time.Duration.ofDays(9)).toString();
-        String days12 = java.time.Instant.now().minus(java.time.Duration.ofDays(12)).toString();
         String market = "{\"requests\":["
                 + request("wanted", "Blue Wool", 512, 64, "30.00", "Wool and Dyes", "/la spawn wool", "Eastwatch", false, 1) + ","
                 + request("wanted", "Diamond", 128, 64, "5800.00", "Diamond Corner", "/la spawn diamonds", "Stoneworks", true, 130) + ","
                 + request("wanted", "Diamond", 64, 64, "5600.00", "Spawn Market", "/la spawn market", "Northgate", false, 2) + ","
                 + request("wanted", "Iron Ingot", 1498, 64, "100.00", "Iron Farm Shop", "/la spawn ironfarm", "Stoneworks", true, 124) + ","
                 + request("plenty", "Raw Iron", 1700, 64, "40.00", "Iron Farm Shop", "/la spawn ironfarm", "Stoneworks", true, 120)
-                + "],\"scans\":["
-                + "{\"location\":{\"name\":\"Diamond Corner\",\"spawn\":\"/la spawn diamonds\"},\"server\":\"Stoneworks\",\"here\":true,\"reward\":\"50.00\",\"chests\":["
-                + "{\"item\":\"Diamond\",\"dim\":\"overworld\",\"x\":130,\"y\":70,\"z\":-210,\"lastScannedAt\":\"" + days8 + "\"},"
-                + "{\"item\":\"Diamond Block\",\"dim\":\"overworld\",\"x\":134,\"y\":70,\"z\":-210,\"lastScannedAt\":\"" + days9 + "\"}]},"
-                + "{\"location\":{\"name\":\"Wool and Dyes\",\"spawn\":\"/la spawn wool\"},\"server\":\"Eastwatch\",\"here\":false,\"reward\":\"20.00\",\"chests\":["
-                + "{\"item\":\"Blue Wool\",\"dim\":\"overworld\",\"x\":-40,\"y\":68,\"z\":300,\"lastScannedAt\":\"" + days12 + "\"}]}]}";
+                + "],\"scans\":[]}";
         Screens.Remote.seed("/market?host=none", JsonParser.parseString(market).getAsJsonObject());
         Screens.Remote.seed("/locations?host=none", JsonParser.parseString("""
                 {"locations":[

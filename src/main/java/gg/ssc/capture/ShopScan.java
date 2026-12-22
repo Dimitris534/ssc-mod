@@ -70,7 +70,6 @@ public final class ShopScan {
     // The scan session: one toast that counts up.
     private static String scanId;
     private static int sessionCount;
-    private static int sessionCents;
     private static ScheduledFuture<?> sessionTimer;
 
     private static long lastClickAt;
@@ -250,7 +249,6 @@ public final class ShopScan {
         if (scanId == null) {
             scanId = UUID.randomUUID().toString();
             sessionCount = 0;
-            sessionCents = 0;
             // The whole session goes up in one call when it ends, not while the player scans.
             Uploads.hold();
         }
@@ -271,12 +269,7 @@ public final class ShopScan {
         // The result shows in the tag above the chest and the count in the action bar, not in toasts.
         if (chest != null) {
             chest.scanned = true;
-            Component done = note("Scanned");
-            if (why == Why.DUE && chest.rewardCents > 0) {
-                sessionCents += chest.rewardCents;
-                done = done.copy().append(Component.literal("  +" + coins(chest.rewardCents)).setStyle(Sk.SMALL_BOLD.withColor(Sk.MONEY)));
-            }
-            chest.flash(done, NOTE_MS);
+            chest.flash(note("Scanned"), NOTE_MS);
         }
         if (why == Why.MARKET) {
             Level world = Minecraft.getInstance().level;
@@ -298,7 +291,7 @@ public final class ShopScan {
             }
             RegisterMode.addedOne();
         } else if (!RegisterMode.on()) {
-            String line = sessionCount + " scanned" + (sessionCents > 0 ? ", +" + coins(sessionCents) + " coins" : "");
+            String line = sessionCount + " scanned";
             Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(line), false);
         }
 
@@ -369,10 +362,5 @@ public final class ShopScan {
     /** A note for the tag above a chest, in the tag's own style. */
     private static Component note(String text) {
         return Component.literal(text).setStyle(Sk.SMALL_BOLD);
-    }
-
-    /** 15000 cents to "150", 1550 to "15.50". */
-    static String coins(int cents) {
-        return cents % 100 == 0 ? String.valueOf(cents / 100) : String.format("%d.%02d", cents / 100, cents % 100);
     }
 }

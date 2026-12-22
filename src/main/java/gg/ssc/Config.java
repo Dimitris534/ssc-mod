@@ -41,7 +41,7 @@ public final class Config {
      * "YYYY-MM-DD amount". Counts toward the player's daily limit in Auto mode.
      */
     public Map<String, String> appSpend = new HashMap<>();
-    /** SSC home's Scannable chests switch: off hides the yellow outlines and the Scan me tags; scanning still pays. */
+    /** The Scannable chests switch: off hides the yellow and green outlines and the Scan me tags. */
     public boolean showScannable = true;
     /** SSC home's Waypoint switch: off hides the marker without removing it. */
     public boolean showWaypoint = true;

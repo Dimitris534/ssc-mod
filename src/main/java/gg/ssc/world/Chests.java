@@ -45,9 +45,8 @@ public final class Chests {
     public static final class Chest {
         public final long sign;
         public final int loc;
-        /** When a scan starts paying this player, in minutes since 1970; -1 when none would. */
+        /** When the chest comes due for a scan, in minutes since 1970; -1 when this player's scan would not be taken. */
         public final long dueAtMinute;
-        public final int rewardCents;
         /** Packed positions of the sign and its container (both halves of a double chest). */
         public long[] boxes;
         /** Scanned this session: green from now on. */
@@ -62,11 +61,10 @@ public final class Chests {
         net.minecraft.network.chat.Component flash;
         long flashUntil;
 
-        Chest(long sign, int loc, long dueAtMinute, int rewardCents) {
+        Chest(long sign, int loc, long dueAtMinute) {
             this.sign = sign;
             this.loc = loc;
             this.dueAtMinute = dueAtMinute;
-            this.rewardCents = rewardCents;
         }
 
         /** Shows a note in the tag above this chest for a few seconds, in place of a toast. */
@@ -174,7 +172,7 @@ public final class Chests {
             if (f.bySign.containsKey(sign) || (registered != null && registered.bySign.containsKey(sign))) continue;
             long[] boxes = boxesFor(world, be.getBlockPos());
             if (boxes.length < 2) continue; // not on a container
-            Chest c = new Chest(sign, FOUND, 0, 0); // due until scanned, so its tag says "Scan me"; it pays nothing
+            Chest c = new Chest(sign, FOUND, 0); // due until scanned, so its tag says "Scan me"
             c.boxes = boxes;
             f.add(c);
             added = true;
@@ -212,7 +210,7 @@ public final class Chests {
             dims = copy;
         }
         unfind(key, sign.asLong());
-        Chest c = new Chest(sign.asLong(), loc, -1, 0);
+        Chest c = new Chest(sign.asLong(), loc, -1);
         c.scanned = true;
         c.boxes = boxesFor(world, sign);
         d.add(c);
@@ -288,7 +286,8 @@ public final class Chests {
         for (JsonElement e : body.getAsJsonArray("chests")) {
             JsonArray a = e.getAsJsonArray();
             long sign = BlockPos.asLong(a.get(1).getAsInt(), a.get(2).getAsInt(), a.get(3).getAsInt());
-            Chest c = new Chest(sign, a.get(4).getAsInt(), a.get(5).getAsLong(), a.get(6).getAsInt());
+            // a.get(6) is where a scan reward was; nobody pays for scans (ADR-0048).
+            Chest c = new Chest(sign, a.get(4).getAsInt(), a.get(5).getAsLong());
             c.counted = a.size() > 7 && a.get(7).getAsInt() == 1;
             byIndex[a.get(0).getAsInt()].add(c);
         }

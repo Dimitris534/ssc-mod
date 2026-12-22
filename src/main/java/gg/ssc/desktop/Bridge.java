@@ -389,7 +389,7 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
 
     /**
      * The in-world switches the mod's home screen had (Show in world): the waypoint's
-     * marker, the outlines and Scan me tags on chests due for a paid scan, and stock
+     * marker, the yellow and green outlines and Scan me tags on chest shops, and stock
      * alerts for your own chests. They live in config/ssc.json; SSC's site only.
      */
     private static void settings(String action, JsonObject args, CefQueryCallback callback) {
