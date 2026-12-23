@@ -67,6 +67,7 @@ public final class Desktop {
             int[] r = rect(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
             double scale = scale();
             router = Mcef.addQueryHandler(new Bridge());
+            Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
             browser = Mcef.createBrowser(url, Math.max(1, (int) Math.round(r[2] * scale)), Math.max(1, (int) Math.round((r[3] - BAR) * scale)));
             browser.setFocus(true);
         }
@@ -180,6 +181,11 @@ public final class Desktop {
         if (browser != null) zoom();
         if (browser != null)
             browser.executeJavaScript("window.dispatchEvent(new Event('ssc-refresh'))", browser.getURL(), 0);
+    }
+
+    /** The title bar's Refresh: loads the page again from the server, so a new website build shows. Open windows close. */
+    static void reloadPage() {
+        if (browser != null) browser.reloadIgnoreCache();
     }
 
     /** Where the title bar's Refresh sits, left of Pin, for clicks: x from, x to. */

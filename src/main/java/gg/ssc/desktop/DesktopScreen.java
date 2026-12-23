@@ -249,7 +249,7 @@ public final class DesktopScreen extends Screen {
         if (left && inBar(e.x(), e.y())) {
             int[] r = Desktop.refreshSpan(px, pw);
             if (e.x() >= r[0] && e.x() < r[1]) {
-                Desktop.refreshPage();
+                Desktop.reloadPage();
                 return true;
             }
         }

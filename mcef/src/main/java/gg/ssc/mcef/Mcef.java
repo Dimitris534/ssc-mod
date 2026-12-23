@@ -28,7 +28,10 @@ import net.minecraft.client.Minecraft;
 import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.CefSettings;
+import org.cef.browser.CefBrowser;
+import org.cef.browser.CefFrame;
 import org.cef.browser.CefMessageRouter;
+import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefMessageRouterHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,6 +135,18 @@ public final class Mcef {
         CefMessageRouter router = CefMessageRouter.create(handler);
         client.addMessageRouter(router);
         return router;
+    }
+
+    /** Runs {@code action} each time a page finishes loading, on the render thread. Replaces the last one set. */
+    public static void onPageLoaded(Runnable action) {
+        if (client == null) throw new IllegalStateException("Chromium is not started");
+        client.removeLoadHandler();
+        client.addLoadHandler(new CefLoadHandlerAdapter() {
+            @Override
+            public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
+                if (frame.isMain()) action.run();
+            }
+        });
     }
 
     public static void removeQueryHandler(CefMessageRouter router) {
