@@ -43,6 +43,8 @@ public final class HistoryWalk {
         "ChestShop Notifier", "Unread entries marked read!", "** You made", "** To see them", "- To remove all old entries",
         "History cleared!",
     };
+    /** Closes page 1. With no Page footer before it, page 1 is the whole history. */
+    private static final String CLEAR_HINT = "- To remove all old entries";
     /** CSN's whole reply on an account with no trades, under its header line. */
     private static final String EMPTY = "Nothing to show.";
 
@@ -52,6 +54,10 @@ public final class HistoryWalk {
     private static int page;
     private static int tries;
     private static int entriesOnPage;
+    /** This page's answer started, so asking again would only repeat it. */
+    private static boolean answered;
+    /** This page's Page footer came. */
+    private static boolean footer;
     private static String awaiting;
     private static ScheduledFuture<?> timer;
 
@@ -87,12 +93,14 @@ public final class HistoryWalk {
         tries = page == p ? tries + 1 : 1;
         page = p;
         entriesOnPage = 0;
+        answered = false;
+        footer = false;
         h.sendCommand("csn history " + p);
         if (timer != null) timer.cancel(false);
         // No answer: ask again, then give up quietly and clear nothing (an account with no history ends here).
         timer = Worker.later(RETRY_AFTER_MS, () -> Worker.toGame(() -> {
             if (!walking || page != p) return;
-            if (tries <= RETRIES) request(p);
+            if (!answered && tries <= RETRIES) request(p);
             else stop();
         }));
     }
@@ -109,6 +117,8 @@ public final class HistoryWalk {
         }
         Matcher pm = PAGE.matcher(raw);
         if (pm.matches()) {
+            answered = true;
+            footer = true;
             send(raw);
             int n = Integer.parseInt(pm.group(1));
             boolean known = !"?".equals(pm.group(2));
@@ -125,11 +135,18 @@ public final class HistoryWalk {
             return true;
         }
         if (meta || ENTRY.matcher(raw).matches()) {
+            answered = true;
             send(raw);
             if (!meta) entriesOnPage++;
+            if (onlyPage(raw, page, footer)) finish();
             return true;
         }
         return false;
+    }
+
+    /** CSN prints no Page footer when the history fits on one page; its clear hint is the last line then. */
+    static boolean onlyPage(String raw, int page, boolean footer) {
+        return page == 1 && !footer && raw.startsWith(CLEAR_HINT);
     }
 
     private static void send(String raw) {

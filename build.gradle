@@ -48,10 +48,8 @@ loom {
         }
     }
     runs {
-        // ssc.desktop turns the in-game desktop on (ADR-0043); release builds leave it off.
         client {
             source sourceSets.dev
-            vmArg '-Dssc.desktop=true'
             // ADR-0044: dev runs work anywhere, singleplayer included.
             vmArg '-Dssc.anywhere=true'
         }

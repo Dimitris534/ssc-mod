@@ -27,11 +27,10 @@ public final class Chromium {
     private static final Logger LOG = LoggerFactory.getLogger("ssc");
 
     /**
-     * Off unless the game runs with -Dssc.desktop=true or config/ssc.json has
-     * "desktop": true, until the desktop ships to every player (ADR-0043).
+     * On for every player (ADR-0043), unless config/ssc.json has "desktopOff": true.
      */
     public static boolean enabled() {
-        return Boolean.getBoolean("ssc.desktop") || Config.get().desktop;
+        return !Config.get().desktopOff;
     }
 
     /**

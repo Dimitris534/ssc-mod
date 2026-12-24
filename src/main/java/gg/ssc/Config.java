@@ -28,8 +28,12 @@ public final class Config {
     public Map<String, String> tokens = new HashMap<>();
     /** The servers the mod works on (ADR-0044), as SSC last listed them; anywhere else it does nothing. */
     public java.util.List<String> serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
-    /** Testing: turns the in-game SSC desktop on, as -Dssc.desktop=true does (ADR-0043). Off by default. */
-    public boolean desktop;
+    /**
+     * Turns the in-game SSC desktop off, so SSC opens the mod's own screens (ADR-0043).
+     * Named apart from "desktop", the switch until 0.3.4: every config saved then holds
+     * "desktop": false, which nobody chose.
+     */
+    public boolean desktopOff;
     /** Where the in-game desktop sits: x, y, width, height as shares of the screen (0 to 1). Null means full screen. */
     public float[] desktopRect;
     /** The in-game desktop stays on screen while playing; the cursor key (/) uses it. */
