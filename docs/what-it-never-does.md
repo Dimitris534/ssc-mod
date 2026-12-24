@@ -11,5 +11,5 @@ Each line names where in the code you can check it.
 - **It never takes a screenshot** except the deposit proof you trigger yourself.
 - **It never sends your position.** It sends shop sign positions you click, and nothing about where you are standing.
 - **It never talks to any server except SSC and, while linking, Mojang.**
-- **It never runs a background thread except `ssc-io`**, and never loads extra libraries.
+- **It never runs a background thread except `ssc-io`** and, while the in-game browser downloads, `ssc-chromium-download`. The only extra software it loads is that browser.
 - **It never ships developer tools.** `src/dev` holds a recorder and a screen preview for development. They load only in a dev client, and the release build fails if the jar contains them.

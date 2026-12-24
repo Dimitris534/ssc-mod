@@ -29,7 +29,7 @@ Before a jar goes out:
 
 The rest needs a real game. Install the release jar (not `runClient`), Fabric API and the spark mod for 26.3 in a normal client. Spark's client commands start with `/sparkc`. Each profiler run ends with a link to spark's viewer.
 
-3. Threads. Join the server, open SSC once, then run `/sparkc profiler start --thread *` and `/sparkc profiler stop` a minute later. The only new thread from SSC is `ssc-io`.
+3. Threads. Join the server, open SSC once, then run `/sparkc profiler start --thread *` and `/sparkc profiler stop` a minute later. The only new thread from SSC is `ssc-io`, once the in-game browser has downloaded.
 4. Idle cost. Stand somewhere with no outlines, no waypoint, no toast and no SSC screen. Run `/sparkc profiler start --thread *`, wait 60 s, then `/sparkc profiler stop`. Search the viewer for `gg.ssc`. It should show close to nothing.
 5. Outlines. Set `"testOutlines": true` in `config/ssc.json` and restart the game. Every shop sign on a container then shows as a due chest. Stand in a market until about 200 are in view, and set a waypoint from SSC.
 6. Frame cost. There, run `/sparkc profiler start --thread *` for 60 s, then `/sparkc profiler stop`. Note the FPS from F3 at the same time. In the viewer, add up the time of the `gg.ssc` methods under `Render thread`. Divide that by (seconds sampled x FPS) to get ms per frame. It must be under 0.1 ms.

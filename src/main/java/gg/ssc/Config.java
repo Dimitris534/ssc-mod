@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import gg.ssc.io.Worker;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -86,7 +87,8 @@ public final class Config {
                 }
             }
         } catch (Exception e) {
-            SscClient.LOG.error("[SSC] config/ssc.json unreadable, using defaults", e);
+            // Its own logger: SscClient registers keys, too early before launch.
+            LoggerFactory.getLogger("ssc").error("[SSC] config/ssc.json unreadable, using defaults", e);
         }
     }
 

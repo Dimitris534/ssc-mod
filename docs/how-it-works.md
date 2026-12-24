@@ -40,9 +40,15 @@ Press I for SSC home: Logistics (your locations, chests and stock), Banking and 
 
 Banking screens show your accounts, their history and open payment requests. Depositing or paying runs the server's own command for you (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
 
+## The SSC website in game
+
+The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The first time you start the game with the mod, it downloads that browser from SSC's server in the background: 158 MB, into the `ssc/chromium` folder of your Minecraft profile. It starts before the game's window opens, the game does not wait for it, and an interrupted download continues the next time you play. The mod checks the file against a SHA-256 written into its own code before unpacking it ([`ChromiumFiles`](../src/main/java/gg/ssc/desktop/ChromiumFiles.java)). It downloads again only when a mod update brings a newer browser.
+
+Only 64-bit Intel and AMD Windows has a browser so far. Everywhere else the mod shows its own screens. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
+
 ## Updates
 
-Once per game session the mod asks SSC for the newest version. If yours is older, a toast says so. It never downloads or installs anything itself.
+Once per game session the mod asks SSC for the newest version. If yours is older, a toast says so. It never downloads or installs a mod update itself.
 
 ## Offline and failures
 

@@ -7,7 +7,10 @@
 	"license": "LGPL-3.0-only",
 	"contact": { "sources": "https://github.com/Dimitris534/ssc-mod" },
 	"environment": "client",
-	"entrypoints": { "client": ["gg.ssc.SscClient"] },
+	"entrypoints": {
+		"preLaunch": ["gg.ssc.PreLaunch"],
+		"client": ["gg.ssc.SscClient"]
+	},
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.3",

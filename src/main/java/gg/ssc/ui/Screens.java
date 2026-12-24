@@ -40,7 +40,7 @@ public final class Screens {
 
     /** The SSC key and /ssc: the link code until linked, then the SSC desktop, or SSC home while it is not ready. */
     public static void openSsc() {
-        if (Link.linked() && gg.ssc.desktop.Chromium.ready()) {
+        if (Link.linked() && gg.ssc.desktop.ChromiumFiles.ready()) {
             gg.ssc.desktop.Chromium.openDesktop();
             return;
         }
@@ -51,9 +51,9 @@ public final class Screens {
     public static void openNative() {
         Look.refresh();
         // ADR-0043: these screens are the fallback while the desktop gets ready.
-        if (gg.ssc.desktop.Chromium.enabled() && gg.ssc.desktop.Chromium.state() == gg.ssc.desktop.Chromium.State.DOWNLOADING)
+        if (gg.ssc.desktop.ChromiumFiles.enabled() && gg.ssc.desktop.ChromiumFiles.state() == gg.ssc.desktop.ChromiumFiles.State.DOWNLOADING)
             Toasts.show("desktop", Toasts.Kind.INFO, "Getting the SSC desktop ready",
-                    Math.round(gg.ssc.desktop.Chromium.progress() * 100) + "% downloaded. SSC opens here until then.");
+                    Math.round(gg.ssc.desktop.ChromiumFiles.progress() * 100) + "% downloaded. SSC opens here until then.");
         Minecraft.getInstance().gui.setScreen(Link.linked() ? new Home() : new LinkAccount());
     }
 

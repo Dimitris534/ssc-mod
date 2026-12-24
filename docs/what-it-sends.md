@@ -4,6 +4,8 @@ The mod talks to one server: the SSC API over HTTPS, at the address in `apiUrl` 
 
 Once linked, each request carries `Authorization: Bearer <token>`, the link token SSC gave the mod. Removing the link on the SSC website stops the uploads at once: the mod gets a 401 and stops.
 
+The in-game browser's files come from `home-pc.tailbac3d7.ts.net`, SSC's own server, with no token or player details in the request (see [how it works](how-it-works.md#the-ssc-website-in-game)).
+
 The only other server the mod contacts is Mojang's session server, once, while linking (see [Linking](#linking)).
 
 ## Before you link

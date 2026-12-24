@@ -3,7 +3,7 @@
 This folder is CinemaMod's java-cef (BSD licence, `LICENSE.txt`), branch `6533`, commit `dc9a9d057e8fe1f80329ba47206df5bc6b894cc3`, without its Java tests, jogamp and junit. SSC builds Chromium for the in-game desktop from it (ADR-0043), built against CEF 152 (`CEF_VERSION` in `CMakeLists.txt`, Chromium 152.0.7977.169).
 
 - The build runs in GitHub Actions: `.github/workflows/chromium.yml`, started by hand.
-- It makes one `<platform>.tar.gz` per platform, trimmed to the `en-US` locale, with its SHA-256. The files are served from the old PC and pinned in `apps/mod/src/main/java/gg/ssc/desktop/Chromium.java`.
+- It makes one `<platform>.tar.gz` per platform, trimmed to the `en-US` locale, with its SHA-256. The files are served from the old PC and pinned in `apps/mod/src/main/java/gg/ssc/desktop/ChromiumFiles.java`.
 - The mod compiles java-cef's Java from `java/` here, so the Java side always matches the natives built from the same tree. Change both in one commit, rebuild, republish, and update the pins.
 - SSC's changes to this tree are listed below, newest first.
 

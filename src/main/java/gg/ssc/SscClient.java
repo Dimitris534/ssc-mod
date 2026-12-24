@@ -70,7 +70,7 @@ public final class SscClient implements ClientModInitializer {
     public void onInitializeClient() {
         Config.load();
         gg.ssc.ui.Look.fromConfig();
-        // ADR-0044: the one thing at launch, the list of servers the mod works on. No token.
+        // ADR-0044: the list of servers the mod works on. No token.
         Stoneworks.refresh();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
             // Off the servers SSC lists, /ssc is not even suggested (ADR-0044).
@@ -170,8 +170,8 @@ public final class SscClient implements ClientModInitializer {
         // the chest list loads, and the history walk starts 30 s later.
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             if (!Stoneworks.here()) return;
-            // Chromium for the desktop comes down in the background on the first visit, not at launch.
-            gg.ssc.desktop.Chromium.prepare();
+            // Started before launch (PreLaunch); this retries a download that failed.
+            gg.ssc.desktop.ChromiumFiles.prepare();
             Uploads.kick();
             Chests.joined();
             gg.ssc.ui.Look.refresh();
