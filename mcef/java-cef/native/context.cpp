@@ -234,7 +234,14 @@ bool Context::Initialize(JNIEnv* env,
 
   // Use CefAppHandler.onScheduleMessagePumpWork to schedule calls to
   // DoMessageLoopWork.
+#if defined(OS_LINUX)
+  // SSC: CEF's external pump runs only Chromium's own tasks, never the X11
+  // connection, so a paste waited forever for the X server's answer. The normal
+  // pump watches both, and the mod calls DoMessageLoopWork every frame anyway.
+  settings.external_message_pump = false;
+#else
   settings.external_message_pump = external_message_pump_;
+#endif
 
   CefRefPtr<ClientApp> client_app(
       new ClientApp(CefString(&settings.cache_path), env, appHandler));

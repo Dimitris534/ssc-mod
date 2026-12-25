@@ -890,6 +890,155 @@ int GetMacKeyCodeFromChar(int key_char) {
 }
 #endif  // defined(OS_MACOSX)
 
+#if defined(OS_LINUX) || defined(OS_MACOSX)
+// SSC: GLFW key codes, as gg.ssc.mcef.McefKeys sends them.
+enum GlfwKey {
+  kGlfwEscape = 256,
+  kGlfwEnter,
+  kGlfwTab,
+  kGlfwBackspace,
+  kGlfwInsert,
+  kGlfwDelete,
+  kGlfwRight,
+  kGlfwLeft,
+  kGlfwDown,
+  kGlfwUp,
+  kGlfwPageUp,
+  kGlfwPageDown,
+  kGlfwHome,
+  kGlfwEnd,
+  kGlfwCapsLock = 280,
+  kGlfwF1 = 290,
+  kGlfwF12 = 301,
+  kGlfwKp0 = 320,
+  kGlfwKp9 = 329,
+  kGlfwKpDecimal,
+  kGlfwKpDivide,
+  kGlfwKpMultiply,
+  kGlfwKpSubtract,
+  kGlfwKpAdd,
+  kGlfwKpEnter,
+  kGlfwLeftShift = 340,
+  kGlfwLeftControl,
+  kGlfwLeftAlt,
+  kGlfwLeftSuper,
+  kGlfwRightShift,
+  kGlfwRightControl,
+  kGlfwRightAlt,
+  kGlfwRightSuper,
+};
+
+// SSC: the native key for a GLFW key, or -1 if there is none. |character| gets
+// the character the key carries, 0 for keys that carry none.
+int NativeKeyFromGlfw(int key, char16_t* character) {
+  *character = 0;
+#if defined(OS_LINUX)
+#define SSC_KEY(linux_key, mac_key, linux_char, mac_char) \
+  *character = linux_char;                                \
+  return linux_key
+#else
+#define SSC_KEY(linux_key, mac_key, linux_char, mac_char) \
+  *character = mac_char;                                  \
+  return mac_key
+#endif
+  if (key >= ' ' && key < 128) {
+    // Letters arrive in upper case whether or not Shift is down.
+    *character = key >= 'A' && key <= 'Z' ? key + ('a' - 'A') : key;
+#if defined(OS_LINUX)
+    return *character;
+#else
+    return GetMacKeyCodeFromChar(key);
+#endif
+  }
+  if (key >= kGlfwF1 && key <= kGlfwF12) {
+#if defined(OS_LINUX)
+    return XK_F1 + (key - kGlfwF1);
+#else
+    static const int kFunctionKeys[] = {
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4,  kVK_F5,  kVK_F6,
+        kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12};
+    *character = 0xF704 + (key - kGlfwF1);
+    return kFunctionKeys[key - kGlfwF1];
+#endif
+  }
+  if (key >= kGlfwKp0 && key <= kGlfwKp9) {
+    *character = '0' + (key - kGlfwKp0);
+#if defined(OS_LINUX)
+    return XK_KP_0 + (key - kGlfwKp0);
+#else
+    static const int kKeypadKeys[] = {
+        kVK_ANSI_Keypad0, kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3,
+        kVK_ANSI_Keypad4, kVK_ANSI_Keypad5, kVK_ANSI_Keypad6, kVK_ANSI_Keypad7,
+        kVK_ANSI_Keypad8, kVK_ANSI_Keypad9};
+    return kKeypadKeys[key - kGlfwKp0];
+#endif
+  }
+  // The Mac characters above 0xF700 are AppKit's NS...FunctionKey values.
+  switch (key) {
+    case kGlfwEscape:
+      SSC_KEY(XK_Escape, kVK_Escape, 0x1B, kEscapeCharCode);
+    case kGlfwEnter:
+      SSC_KEY(XK_Return, kVK_Return, '\r', kReturnCharCode);
+    case kGlfwKpEnter:
+      SSC_KEY(XK_KP_Enter, kVK_ANSI_KeypadEnter, '\r', kReturnCharCode);
+    case kGlfwTab:
+      SSC_KEY(XK_Tab, kVK_Tab, '\t', kTabCharCode);
+    case kGlfwBackspace:
+      SSC_KEY(XK_BackSpace, kVK_Delete, 0x08, kBackspaceCharCode);
+    case kGlfwDelete:
+      SSC_KEY(XK_Delete, kVK_ForwardDelete, 0x7F, kDeleteCharCode);
+    case kGlfwInsert:
+      SSC_KEY(XK_Insert, kVK_Help, 0, 0xF727);
+    case kGlfwUp:
+      SSC_KEY(XK_Up, kVK_UpArrow, 0, 0xF700);
+    case kGlfwDown:
+      SSC_KEY(XK_Down, kVK_DownArrow, 0, 0xF701);
+    case kGlfwLeft:
+      SSC_KEY(XK_Left, kVK_LeftArrow, 0, 0xF702);
+    case kGlfwRight:
+      SSC_KEY(XK_Right, kVK_RightArrow, 0, 0xF703);
+    case kGlfwHome:
+      SSC_KEY(XK_Home, kVK_Home, 0, 0xF729);
+    case kGlfwEnd:
+      SSC_KEY(XK_End, kVK_End, 0, 0xF72B);
+    case kGlfwPageUp:
+      SSC_KEY(XK_Page_Up, kVK_PageUp, 0, 0xF72C);
+    case kGlfwPageDown:
+      SSC_KEY(XK_Page_Down, kVK_PageDown, 0, 0xF72D);
+    case kGlfwCapsLock:
+      SSC_KEY(XK_Caps_Lock, kVK_CapsLock, 0, 0);
+    case kGlfwKpDecimal:
+      SSC_KEY(XK_KP_Decimal, kVK_ANSI_KeypadDecimal, '.', '.');
+    case kGlfwKpDivide:
+      SSC_KEY(XK_KP_Divide, kVK_ANSI_KeypadDivide, '/', '/');
+    case kGlfwKpMultiply:
+      SSC_KEY(XK_KP_Multiply, kVK_ANSI_KeypadMultiply, '*', '*');
+    case kGlfwKpSubtract:
+      SSC_KEY(XK_KP_Subtract, kVK_ANSI_KeypadMinus, '-', '-');
+    case kGlfwKpAdd:
+      SSC_KEY(XK_KP_Add, kVK_ANSI_KeypadPlus, '+', '+');
+    case kGlfwLeftShift:
+      SSC_KEY(XK_Shift_L, kVK_Shift, 0, 0);
+    case kGlfwRightShift:
+      SSC_KEY(XK_Shift_R, kVK_RightShift, 0, 0);
+    case kGlfwLeftControl:
+      SSC_KEY(XK_Control_L, kVK_Control, 0, 0);
+    case kGlfwRightControl:
+      SSC_KEY(XK_Control_R, kVK_RightControl, 0, 0);
+    case kGlfwLeftAlt:
+      SSC_KEY(XK_Alt_L, kVK_Option, 0, 0);
+    case kGlfwRightAlt:
+      SSC_KEY(XK_Alt_R, kVK_RightOption, 0, 0);
+    case kGlfwLeftSuper:
+      SSC_KEY(XK_Super_L, kVK_Command, 0, 0);
+    case kGlfwRightSuper:
+      SSC_KEY(XK_Super_R, kVK_RightCommand, 0, 0);
+  }
+#undef SSC_KEY
+  return -1;
+}
+#endif  // defined(OS_LINUX) || defined(OS_MACOSX)
+
 struct JNIObjectsForCreate {
  public:
   ScopedJNIObjectGlobal jbrowser;
@@ -1663,97 +1812,50 @@ Java_org_cef_browser_CefBrowser_1N_N_1SendKeyEvent(JNIEnv* env,
     return;
   }
 
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_BACKSPACE);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_DELETE);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_DOWN);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_ENTER);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_ESCAPE);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_LEFT);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_RIGHT);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_TAB);
-  JNI_STATIC_DEFINE_INT(env, cls, GLFW_KEY_UP);
+  if (event_type == JNI_STATIC(GLFW_REPEAT)) {
+    // SSC: typed text. It is a character, not a key, so it skips the key tables.
+    cef_event.type = KEYEVENT_CHAR;
+    cef_event.character = key_char;
+    cef_event.unmodified_character = key_char;
+#if defined(OS_LINUX)
+    cef_event.windows_key_code = key_char;
+#else
+    int mac_key = GetMacKeyCodeFromChar(key_char);
+    cef_event.native_key_code = mac_key == -1 ? 0xFF : mac_key;
+#endif
+    browser->GetHost()->SendKeyEvent(cef_event);
+    return;
+  }
+
+  char16_t key_character;
+  const int native_key = NativeKeyFromGlfw(key_code, &key_character);
+  if (native_key == -1)
+    return;
+  cef_event.native_key_code = native_key;
+  cef_event.unmodified_character = key_character;
 
 #if defined(OS_LINUX)
-  if (key_code == JNI_STATIC(GLFW_KEY_BACKSPACE))
-    cef_event.native_key_code = XK_BackSpace;
-  else if (key_code == JNI_STATIC(GLFW_KEY_DELETE))
-    cef_event.native_key_code = XK_Delete;
-  else if (key_code == JNI_STATIC(GLFW_KEY_DOWN))
-    cef_event.native_key_code = XK_Down;
-  else if (key_code == JNI_STATIC(GLFW_KEY_ENTER))
-    cef_event.native_key_code = XK_Return;
-  else if (key_code == JNI_STATIC(GLFW_KEY_ESCAPE))
-    cef_event.native_key_code = XK_Escape;
-  else if (key_code == JNI_STATIC(GLFW_KEY_LEFT))
-    cef_event.native_key_code = XK_Left;
-  else if (key_code == JNI_STATIC(GLFW_KEY_RIGHT))
-    cef_event.native_key_code = XK_Right;
-  else if (key_code == JNI_STATIC(GLFW_KEY_TAB))
-    cef_event.native_key_code = XK_Tab;
-  else if (key_code == JNI_STATIC(GLFW_KEY_UP))
-    cef_event.native_key_code = XK_Up;
-  else
-    cef_event.native_key_code = key_char;
-
-  KeyboardCode windows_key_code =
-      KeyboardCodeFromXKeysym(cef_event.native_key_code);
+  // SSC: CEF reads native_key_code as a key position, and native_key is an X11
+  // keysym: 1 told the page Backquote. 0 leaves KeyboardEvent.code empty.
+  cef_event.native_key_code = 0;
+  KeyboardCode windows_key_code = KeyboardCodeFromXKeysym(native_key);
   cef_event.windows_key_code =
       GetWindowsKeyCodeWithoutLocation(windows_key_code);
 
   if (cef_event.modifiers & EVENTFLAG_ALT_DOWN)
     cef_event.is_system_key = true;
 
-  if (windows_key_code == VKEY_RETURN) {
-    // We need to treat the enter key as a key press of character \r.  This
-    // is apparently just how webkit handles it and what it expects.
-    cef_event.unmodified_character = '\r';
-  } else {
-    cef_event.unmodified_character = cef_event.native_key_code;
-  }
-
   // If ctrl key is pressed down, then control character shall be input.
-  if (cef_event.modifiers & EVENTFLAG_CONTROL_DOWN) {
+  if (key_character && (cef_event.modifiers & EVENTFLAG_CONTROL_DOWN)) {
     cef_event.character = GetControlCharacter(
         windows_key_code, cef_event.modifiers & EVENTFLAG_SHIFT_DOWN);
+  } else if ((cef_event.modifiers & EVENTFLAG_SHIFT_DOWN) &&
+             key_character >= 'a' && key_character <= 'z') {
+    cef_event.character = key_character - ('a' - 'A');
   } else {
-    cef_event.character = cef_event.unmodified_character;
+    cef_event.character = key_character;
   }
 #elif defined(OS_MACOSX)
-  if (key_code == JNI_STATIC(GLFW_KEY_BACKSPACE)) {
-    cef_event.native_key_code = kVK_Delete;
-    cef_event.unmodified_character = kBackspaceCharCode;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_DELETE)) {
-    cef_event.native_key_code = kVK_ForwardDelete;
-    cef_event.unmodified_character = kDeleteCharCode;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_DOWN)) {
-    cef_event.native_key_code = kVK_DownArrow;
-    cef_event.unmodified_character = /* NSDownArrowFunctionKey */ 0xF701;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_ENTER)) {
-    cef_event.native_key_code = kVK_Return;
-    cef_event.unmodified_character = kReturnCharCode;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_ESCAPE)) {
-    cef_event.native_key_code = kVK_Escape;
-    cef_event.unmodified_character = kEscapeCharCode;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_LEFT)) {
-    cef_event.native_key_code = kVK_LeftArrow;
-    cef_event.unmodified_character = /* NSLeftArrowFunctionKey */ 0xF702;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_RIGHT)) {
-    cef_event.native_key_code = kVK_RightArrow;
-    cef_event.unmodified_character = /* NSRightArrowFunctionKey */ 0xF703;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_TAB)) {
-    cef_event.native_key_code = kVK_Tab;
-    cef_event.unmodified_character = kTabCharCode;
-  } else if (key_code == JNI_STATIC(GLFW_KEY_UP)) {
-    cef_event.native_key_code = kVK_UpArrow;
-    cef_event.unmodified_character = /* NSUpArrowFunctionKey */ 0xF700;
-  } else {
-    cef_event.native_key_code = GetMacKeyCodeFromChar(key_char);
-    if (cef_event.native_key_code == -1)
-      return;
-
-    cef_event.unmodified_character = key_char;
-  }
-
   cef_event.character = cef_event.unmodified_character;
 
   // Fill in |character| according to flags.

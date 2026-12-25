@@ -16,6 +16,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import gg.ssc.world.Chests;
 import gg.ssc.world.Outlines;
 import gg.ssc.world.Waypoint;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.resources.Identifier;
@@ -190,6 +191,10 @@ public final class SscClient implements ClientModInitializer {
             RegisterMode.stop();
             Waypoint.clear();
             Chests.left();
+        });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            gg.ssc.desktop.Desktop.close();
+            gg.ssc.mcef.Mcef.gameStopping();
         });
         // Dev tools (Recorder, Preview) live in src/dev, which only runClient loads.
         if (FabricLoader.getInstance().isDevelopmentEnvironment()) {

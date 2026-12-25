@@ -282,15 +282,6 @@ endif()
 #
 
 if(OS_MAC)
-  # Find the ant executable, including Homebrew paths.
-  find_program(ANT_EXECUTABLE ant
-    HINTS /opt/homebrew/bin /usr/local/bin
-    )
-  if(NOT ANT_EXECUTABLE)
-    message(FATAL_ERROR "ant not found. Install with: brew install ant")
-  endif()
-  message(STATUS "Using ant: ${ANT_EXECUTABLE}")
-
   # Avoid CMP0042 policy errors.
   set(CMAKE_MACOSX_RPATH 1)
 
@@ -313,9 +304,9 @@ if(OS_MAC)
   target_link_libraries(${JCEF_TARGET} libcef_dll_wrapper ${CEF_STANDARD_LIBS}  ${JNI_LIBRARIES})
   target_include_directories(${JCEF_TARGET} PUBLIC ${JNI_INCLUDE_DIRS})
 
-  # Use ad-hoc code signing for the dynamic library (required by Xcode 14+).
+  # Use the same signing identity for Xcode targets and bundled copies.
   set_target_properties(${JCEF_TARGET} PROPERTIES
-    XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
+    XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "${JCEF_SIGNING_IDENTITY}"
     )
 
   # Compile flags specific to the JCEF library target.
@@ -329,22 +320,23 @@ if(OS_MAC)
   add_custom_command(
     TARGET ${JCEF_TARGET}
     POST_BUILD
-    # Build the main app bundle.
-    COMMAND ${ANT_EXECUTABLE}
-            -buildfile ${CMAKE_SOURCE_DIR}
-            -Djdk7.path=${JAVA_DIR}
-            -Dout.path=${CEF_TARGET_OUT_DIR}
-            -Dout.name=${JCEF_APP_NAME}
-            -Dout.id=org.jcef.jcef
-            -Dout.mainclass=tests.detailed.MainFrame
-            bundle
+    # SSC: lay out the main app bundle here. Upstream runs ant, which also builds
+    # java-cef's sample app; the mod only needs the folders CefApp.java reads.
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${JCEF_APP}/Contents/Java"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${JCEF_APP}/Contents/Frameworks"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/jcef_app-Info.plist"
+            "${JCEF_APP}/Contents/Info.plist"
     # Copy the CEF framework into the main app bundle.
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CEF_BINARY_DIR}/Chromium Embedded Framework.framework"
             "${JCEF_APP}/Contents/Frameworks/Chromium Embedded Framework.framework"
-    # Copy the JCEF library into the main app bindle.
+    # Copy the JCEF library into the main app bundle.
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CEF_TARGET_OUT_DIR}/${JCEF_TARGET_LIBRARY}"
+            "${JCEF_TARGET_LIBRARY_APP_PATH}"
+    # Xcode signs the target after POST_BUILD, so sign the bundled copy here.
+    COMMAND /usr/bin/codesign --force --sign "${JCEF_SIGNING_IDENTITY}"
             "${JCEF_TARGET_LIBRARY_APP_PATH}"
     VERBATIM
     )
@@ -380,7 +372,7 @@ if(OS_MAC)
     set_target_properties(${_helper_target} PROPERTIES
       MACOSX_BUNDLE_INFO_PLIST ${_helper_info_plist}
       OUTPUT_NAME ${_helper_output_name}
-      XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-"
+      XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "${JCEF_SIGNING_IDENTITY}"
       )
 
     # Add the Helper as a dependency of the main executable target.
@@ -393,9 +385,21 @@ if(OS_MAC)
       COMMAND ${CMAKE_COMMAND} -E copy_directory
               "${CEF_TARGET_OUT_DIR}/${_helper_output_name}.app"
               "${JCEF_APP}/Contents/Frameworks/${_helper_output_name}.app"
+      COMMAND /usr/bin/codesign --force --sign "${JCEF_SIGNING_IDENTITY}"
+              "${JCEF_APP}/Contents/Frameworks/${_helper_output_name}.app"
       VERBATIM
       )
   endforeach()
+
+  # Seal the CEF framework. SSC: the app itself has no executable and is never
+  # launched, so there is nothing to sign.
+  add_custom_command(
+    TARGET ${JCEF_TARGET}
+    POST_BUILD
+    COMMAND /usr/bin/codesign --force --sign "${JCEF_SIGNING_IDENTITY}"
+            "${JCEF_APP}/Contents/Frameworks/Chromium Embedded Framework.framework"
+    VERBATIM
+    )
 endif()
 
 

@@ -34,10 +34,16 @@ public final class ChromiumFiles {
      * Java in apps/mod/mcef/java-cef must come from the same build. A platform with
      * no pin keeps the mod's own screens.
      */
-    private static final String HOST = "https://home-pc.tailbac3d7.ts.net/chromium/152.0.7977.169-r2/";
-    private static final Map<McefPlatform, McefDownloader.Pin> PINS = Map.of(
+    private static final String HOST = "https://home-pc.tailbac3d7.ts.net/chromium/158.0.8127.108/";
+    static final Map<McefPlatform, McefDownloader.Pin> PINS = Map.of(
             McefPlatform.WINDOWS_AMD64, new McefDownloader.Pin(HOST + "windows_amd64.tar.gz",
-                    "43b8457bd082c72efeff116699e78ebdd3fe25dcbfde93bf434503f5f96f559b"));
+                    "30ed0ff81aa3586eae73ffdf3aff8430a531dc2ab5d6847e9db8728802139198"),
+            McefPlatform.LINUX_AMD64, new McefDownloader.Pin(HOST + "linux_amd64.tar.gz",
+                    "9237eb3ea53555ebeca376b60f8404ff75a96a03fef073c0e2d389d81ded38f1"),
+            McefPlatform.MACOS_ARM64, new McefDownloader.Pin(HOST + "macos_arm64.tar.gz",
+                    "dd61eafa36317e58b32e39cf91a0b77b03547c99c695b726d836a3f073eb76ea"),
+            McefPlatform.MACOS_AMD64, new McefDownloader.Pin(HOST + "macos_amd64.tar.gz",
+                    "93ffb0becf8c44fc06b3ce208215c84b198281be2eb159c65b2da71bccc802f0"));
 
     public enum State { OFF, DOWNLOADING, READY, FAILED }
 

@@ -30,6 +30,7 @@ import org.cef.CefBrowserSettings;
 import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefBrowserOsr;
+import org.cef.browser.CefFrame;
 import org.cef.callback.CefDragData;
 import org.cef.event.CefKeyEvent;
 import org.cef.event.CefMouseEvent;
@@ -121,6 +122,19 @@ public class McefBrowser extends CefBrowserOsr {
     /** A key from Minecraft 26.3: an SDL scancode and SDL modifiers. */
     public void sendKeyPress(int sdlKey, int sdlModifiers) {
         sendKey(CefKeyEvent.KEY_PRESS, sdlKey, sdlModifiers);
+        if (McefPlatform.getPlatform().isMacOS()) edit(getFocusedFrame(), McefKeys.macEdit(sdlKey, sdlModifiers));
+    }
+
+    private static void edit(CefFrame frame, McefKeys.Edit edit) {
+        if (frame == null || edit == null) return;
+        switch (edit) {
+            case UNDO -> frame.undo();
+            case REDO -> frame.redo();
+            case CUT -> frame.cut();
+            case COPY -> frame.copy();
+            case PASTE -> frame.paste();
+            case SELECT_ALL -> frame.selectAll();
+        }
     }
 
     public void sendKeyRelease(int sdlKey, int sdlModifiers) {

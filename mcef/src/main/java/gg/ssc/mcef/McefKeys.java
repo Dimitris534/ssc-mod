@@ -89,6 +89,27 @@ public final class McefKeys {
         return sdlScancode >= 0 && sdlScancode < GLFW.length ? GLFW[sdlScancode] : -1;
     }
 
+    /** What Command and a letter do on a Mac. */
+    public enum Edit { UNDO, REDO, CUT, COPY, PASTE, SELECT_ALL }
+
+    /**
+     * The edit a Mac key press asks for, or null. Mac apps get these from their Edit
+     * menu, which the game does not have, so Chromium never does them by itself.
+     */
+    public static Edit macEdit(int sdlScancode, int sdlModifiers) {
+        int m = modifiers(sdlModifiers);
+        if (m == (8 | 1)) return key(sdlScancode) == 'Z' ? Edit.REDO : null;
+        if (m != 8) return null;
+        return switch (key(sdlScancode)) {
+            case 'Z' -> Edit.UNDO;
+            case 'X' -> Edit.CUT;
+            case 'C' -> Edit.COPY;
+            case 'V' -> Edit.PASTE;
+            case 'A' -> Edit.SELECT_ALL;
+            default -> null;
+        };
+    }
+
     /** SDL modifier bits to GLFW's: shift 1, control 2, alt 4, super 8. */
     public static int modifiers(int sdl) {
         int m = 0;

@@ -46,6 +46,7 @@ Thumbs.db
 /binary_distrib
 /jcef_build
 /out
+/smoke/build
 # JCEF generated files
 /native/jcef_version.h
 # CEF downloads

@@ -27,7 +27,6 @@ package gg.ssc.mcef;
 import net.minecraft.client.Minecraft;
 import org.cef.CefApp;
 import org.cef.CefClient;
-import org.cef.CefSettings;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
 import org.cef.browser.CefMessageRouter;
@@ -36,28 +35,12 @@ import org.cef.handler.CefMessageRouterHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
-import java.util.Set;
 
 public final class Mcef {
     private Mcef() {}
 
     static final Logger LOG = LoggerFactory.getLogger("ssc-mcef");
-
-    /** Chromium's switches (ADR-0043): lean, and never --disable-web-security. */
-    private static final String[] SWITCHES = {
-            "--off-screen-frame-rate=30",
-            "--disable-extensions",
-            "--disable-background-networking",
-            "--disable-component-update",
-            "--disable-sync",
-            "--disable-default-apps",
-            "--no-first-run",
-            "--lang=en-US",
-    };
 
     private static CefApp app;
     private static CefClient client;
@@ -69,22 +52,10 @@ public final class Mcef {
     public static synchronized boolean init(Path libraries, Path cache) {
         if (client != null) return true;
         McefPlatform platform = McefPlatform.getPlatform();
-        Path jcef = libraries.resolve(platform.getNormalizedName()).toAbsolutePath();
-        System.setProperty("jcef.path", jcef.toString());
-        if (platform.isLinux()) executable(jcef.resolve("jcef_helper"));
-        if (platform.isMacOS()) {
-            Path helpers = jcef.resolve("jcef_app.app/Contents/Frameworks");
-            for (String name : new String[]{"jcef Helper", "jcef Helper (GPU)", "jcef Helper (Plugin)", "jcef Helper (Renderer)"})
-                executable(helpers.resolve(name + ".app/Contents/MacOS/" + name));
-        }
         try {
-            if (!CefApp.startup(SWITCHES)) return false;
-            CefSettings settings = new CefSettings();
-            settings.windowless_rendering_enabled = true;
-            settings.cache_path = cache.toAbsolutePath().toString();
-            settings.locale = "en-US";
-            settings.user_agent_product = "SSC-desktop/1";
-            app = CefApp.getInstance(SWITCHES, settings);
+            McefSetup.useFiles(platform, libraries);
+            if (!CefApp.startup(McefSetup.SWITCHES)) return false;
+            app = CefApp.getInstance(McefSetup.SWITCHES, McefSetup.settings(cache));
             client = app.createClient();
         } catch (Throwable t) {
             LOG.error("Chromium could not start", t);
@@ -97,7 +68,8 @@ public final class Mcef {
                 shutdown();
                 Minecraft.getInstance().stop();
             };
-        } else {
+        }
+        if (platform.isWindows()) {
             Runtime.getRuntime().addShutdownHook(new Thread(Mcef::shutdown, "ssc-mcef-shutdown"));
         }
         LOG.info("Chromium started on {}", platform.getNormalizedName());
@@ -154,20 +126,27 @@ public final class Mcef {
         router.dispose();
     }
 
+    /**
+     * The game is closing: shuts Chromium down on Linux and Mac. Call on the render
+     * thread, the only one Chromium accepts there. On Windows a shutdown hook does it.
+     */
+    public static void gameStopping() {
+        if (client == null || McefPlatform.getPlatform().isWindows()) return;
+        CefApp stopping = app;
+        shutdown();
+        // An open page closes over a few rounds of work, and Chromium stops after the last one.
+        long until = System.nanoTime() + 2_000_000_000L;
+        while (CefApp.getState() != CefApp.CefAppState.TERMINATED && System.nanoTime() < until) {
+            stopping.N_DoMessageLoopWork();
+            java.util.concurrent.locks.LockSupport.parkNanos(5_000_000);
+        }
+    }
+
     public static synchronized void shutdown() {
         if (client == null) return;
         client.dispose();
         app.dispose();
         client = null;
         app = null;
-    }
-
-    private static void executable(Path file) {
-        try {
-            Files.setPosixFilePermissions(file, Set.of(
-                    PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
-        } catch (IOException | UnsupportedOperationException e) {
-            LOG.error("Could not mark {} executable", file, e);
-        }
     }
 }

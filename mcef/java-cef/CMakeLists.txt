@@ -35,10 +35,9 @@
 #     libgtk3.0-dev     (required by the cefclient target only)
 #
 # - MacOS requirements:
-#   Xcode 12.2 to 13.0 building on MacOS 10.15.4 (Catalina) or newer. Only
-#   64-bit builds are supported. The Xcode command-line tools must also be
-#   installed. Newer Xcode versions may not have been been tested and are not
-#   recommended.
+#   Xcode 16 to 27 building on MacOS 14.5 (Sonoma) or newer, using a macOS
+#   version supported by the selected Xcode release. The Xcode command-line
+#   tools must also be installed. The deployment target is MacOS 13.0 (Ventura).
 #
 # - Windows requirements:
 #   Visual Studio 2019 or newer building on Windows 7 or newer. Windows 10
@@ -137,7 +136,7 @@ endif()
 
 # Specify the CEF distribution version.
 if(NOT DEFINED CEF_VERSION)
-  set(CEF_VERSION "152.0.15+gb3d72fb+chromium-152.0.7977.169")
+  set(CEF_VERSION "158.0.7+g8900448+chromium-158.0.8127.108")
 endif()
 
 # Determine the platform.
@@ -178,7 +177,24 @@ DownloadCEF("${CEF_PLATFORM}" "${CEF_BRANCH}" "${CEF_VERSION}" "${CMAKE_SOURCE_D
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 
 # Load the CEF configuration (executes FindCEF.cmake).
+if(APPLE)
+  # Preserve the configured identity; CEF clears it when loading its settings.
+  set(JCEF_SIGNING_IDENTITY "${CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY}")
+endif()
 find_package(CEF REQUIRED)
+if(APPLE)
+  if(NOT "${JCEF_SIGNING_IDENTITY}" STREQUAL "")
+    set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "${JCEF_SIGNING_IDENTITY}")
+  elseif(CMAKE_GENERATOR STREQUAL "Xcode" AND
+         XCODE_VERSION VERSION_GREATER_EQUAL 27 AND
+         "${CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY}" STREQUAL "")
+    # Xcode 27 requires a nonempty identity for automatic signing.
+    set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-")
+  endif()
+  if("${JCEF_SIGNING_IDENTITY}" STREQUAL "")
+    set(JCEF_SIGNING_IDENTITY "-")
+  endif()
+endif()
 
 
 #

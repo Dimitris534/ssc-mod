@@ -42,9 +42,16 @@ Banking screens show your accounts, their history and open payment requests. Dep
 
 ## The SSC website in game
 
-The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The first time you start the game with the mod, it downloads that browser from SSC's server in the background: 158 MB, into the `ssc/chromium` folder of your Minecraft profile. It starts before the game's window opens, the game does not wait for it, and an interrupted download continues the next time you play. The mod checks the file against a SHA-256 written into its own code before unpacking it ([`ChromiumFiles`](../src/main/java/gg/ssc/desktop/ChromiumFiles.java)). It downloads again only when a mod update brings a newer browser.
+The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The first time you start the game with the mod, it downloads that browser from SSC's server in the background, into the `ssc/chromium` folder of your Minecraft profile. It starts before the game's window opens, the game does not wait for it, and an interrupted download continues the next time you play. The mod checks the file against a SHA-256 written into its own code before unpacking it ([`ChromiumFiles`](../src/main/java/gg/ssc/desktop/ChromiumFiles.java)). It downloads again only when a mod update brings a newer browser.
 
-Only 64-bit Intel and AMD Windows has a browser so far. Everywhere else the mod shows its own screens. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
+| System                                    | Download |
+| ----------------------------------------- | -------- |
+| Windows, 64-bit Intel or AMD              | 163 MB   |
+| Linux, 64-bit Intel or AMD                | 145 MB   |
+| Mac with Apple Silicon, macOS 13 or newer | 136 MB   |
+| Mac with Intel, macOS 13 or newer         | 148 MB   |
+
+Windows and Linux on ARM have no browser, so the mod shows its own screens there. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
 
 ## Updates
 

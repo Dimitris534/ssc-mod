@@ -72,6 +72,7 @@ bool g_handling_send_event = false;
 // functionality to NSApplication using categories and swizzling.
 @interface NSApplication (JCEFApplication) <CefAppProtocol>
 
++ (void)installJcefMouseMonitor;
 - (BOOL)isHandlingSendEvent;
 - (void)setHandlingSendEvent:(BOOL)handlingSendEvent;
 - (void)_swizzled_sendEvent:(NSEvent*)event;
@@ -93,7 +94,12 @@ bool g_handling_send_event = false;
   Method swizzledTerm =
       class_getInstanceMethod(self, @selector(_swizzled_terminate:));
   method_exchangeImplementations(originalTerm, swizzledTerm);
+}
 
++ (void)installJcefMouseMonitor {
+  ASSERT([NSThread isMainThread]);
+  if (g_mouse_monitor_)
+    return;
   g_mouse_monitor_ = [NSEvent
       addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown |
                                             NSEventMaskLeftMouseUp |
@@ -115,6 +121,10 @@ bool g_handling_send_event = false;
                                      NSPoint absPos = [evt locationInWindow];
                                      NSWindow* evtWin = [evt window];
                                      g_browsers_lock_.Lock();
+                                     if (g_browsers_.empty()) {
+                                       g_browsers_lock_.Unlock();
+                                       return evt;
+                                     }
                                      std::set<CefWindowHandle> browsers =
                                          g_browsers_;
                                      g_browsers_lock_.Unlock();
@@ -228,7 +238,10 @@ bool g_handling_send_event = false;
   CefShutdown();
   g_client_app_ = nullptr;
 
-  [NSEvent removeMonitor:g_mouse_monitor_];
+  if (g_mouse_monitor_) {
+    [NSEvent removeMonitor:g_mouse_monitor_];
+    g_mouse_monitor_ = nil;
+  }
 }
 
 + (void)doMessageLoopWork {
@@ -456,6 +469,12 @@ void CefShutdownOnMainThread() {
 }
 
 void CefDoMessageLoopWorkOnMainThread() {
+  // SSC: Minecraft's render thread is the main thread, so do the work right away,
+  // as on Windows and Linux, instead of queueing it for the next event loop.
+  if ([NSThread isMainThread]) {
+    CefDoMessageLoopWork();
+    return;
+  }
   [[CefHandler class]
       performSelector:@selector(doMessageLoopWork)
              onThread:[NSThread mainThread]
@@ -510,9 +529,13 @@ void AddCefBrowser(CefRefPtr<CefBrowser> browser) {
   if (!browser.get())
     return;
   CefWindowHandle handle = browser->GetHost()->GetWindowHandle();
+  if (!handle)
+    return;
+  ASSERT([NSThread isMainThread]);
   g_browsers_lock_.Lock();
   g_browsers_.insert(handle);
   g_browsers_lock_.Unlock();
+  [NSApplication installJcefMouseMonitor];
   CefBrowserContentView* browserImpl =
       (CefBrowserContentView*)[CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(handle)
           superview];
