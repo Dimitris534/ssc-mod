@@ -2,12 +2,17 @@ package gg.ssc.ui;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import gg.ssc.Config;
 import gg.ssc.capture.BankRun;
 import gg.ssc.capture.Proof;
 import gg.ssc.io.Api;
 import gg.ssc.io.Worker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -15,9 +20,8 @@ import java.util.regex.Pattern;
 
 /**
  * The two banking flows that run commands in game (design doc, Banking in game),
- * shared by the mod's own Banking screens and the in-game desktop's game bridge
- * (ADR-0043): a deposit into the server's vault with a screenshot for staff, and
- * staff paying a player's withdrawal requests.
+ * for the in-game desktop's game bridge (ADR-0043): a deposit into the server's vault
+ * with a screenshot for staff, and staff paying a player's withdrawal requests.
  */
 public final class BankFlows {
     private BankFlows() {}
@@ -35,7 +39,7 @@ public final class BankFlows {
     /** The bank board for the server the player is on, from SSC, on the I/O thread. Null when SSC can't be reached. */
     public static JsonObject board() {
         try {
-            Api.Reply r = Api.call("GET", Banking.boardPath(), null, Banking.token(), null);
+            Api.Reply r = Api.call("GET", "/bank?host=" + URLEncoder.encode(host(), StandardCharsets.UTF_8), null, token(), null);
             return r.ok() ? r.body() : null;
         } catch (IOException e) {
             return null;
@@ -52,12 +56,26 @@ public final class BankFlows {
         return null;
     }
 
+    /** The server's vault, a claim or a player account, or null when it has none. */
     public static JsonObject vault(JsonObject server) {
-        return Banking.vault(server);
+        JsonElement v = server.get("vault");
+        return v == null || v.isJsonNull() ? null : v.getAsJsonObject();
     }
 
+    /** The server's vault claim, or null when the vault is a player account or not set. */
     public static String vaultClaim(JsonObject server) {
-        return Banking.vaultClaim(server);
+        JsonObject o = vault(server);
+        return o != null && "claim".equals(o.get("kind").getAsString()) ? o.get("name").getAsString() : null;
+    }
+
+    /** The address the player joined, as typed, for SSC to tell which Discord server plays here. */
+    private static String host() {
+        ServerData s = Minecraft.getInstance().getCurrentServer();
+        return s == null || s.ip == null ? "none" : s.ip;
+    }
+
+    private static String token() {
+        return Config.get().token(Minecraft.getInstance().getUser().getProfileId());
     }
 
     /**
@@ -106,11 +124,11 @@ public final class BankFlows {
         JsonObject body = new JsonObject();
         body.addProperty("org", orgId);
         body.addProperty("account", accountId);
-        body.addProperty("host", Banking.rawHost());
+        body.addProperty("host", host());
         body.addProperty("line", line);
         body.addProperty("clientRef", java.util.UUID.randomUUID().toString());
         body.addProperty("image", image);
-        String token = Banking.token();
+        String token = token();
         Api.Reply r = null;
         for (int i = 0; i < 3 && (r == null || r.status() >= 500); i++) {
             try {
@@ -125,10 +143,7 @@ public final class BankFlows {
         }
         if (r != null && r.ok()) {
             Toasts.show("bank", Toasts.Kind.OK, "Deposit sent to staff", "You get a Discord DM once they approve it.");
-            Worker.toGame(() -> {
-                Screens.Remote.load(Banking.boardPath());
-                done.ok("Deposit sent to staff. You get a Discord DM once they approve it.");
-            });
+            Worker.toGame(() -> done.ok("Deposit sent to staff. You get a Discord DM once they approve it."));
         } else {
             gg.ssc.SscClient.LOG.warn("[SSC] deposit not recorded: {}", line);
             String why = r == null ? "The money went to the vault, but SSC couldn't be reached. Ask staff to add it."
@@ -163,7 +178,7 @@ public final class BankFlows {
             body.addProperty("total", total);
             body.addProperty("payLine", line);
             if (withdrawLine[0] != null) body.addProperty("withdrawLine", withdrawLine[0]);
-            String token = Banking.token();
+            String token = token();
             Worker.run(() -> {
                 Api.Reply r = null;
                 try {
@@ -175,8 +190,6 @@ public final class BankFlows {
                 Worker.toGame(() -> {
                     if (reply2 != null && reply2.ok()) {
                         Toasts.show("bank", Toasts.Kind.OK, "Paid " + name, skipped[0] == null ? null : "From your own money: " + skipped[0]);
-                        Screens.Remote.load("/bank/" + orgId + "/requests");
-                        Screens.Remote.load(Banking.boardPath());
                         done.ok(skipped[0] == null ? "Paid " + name + "." : "Paid " + name + " from your own money: " + skipped[0]);
                     } else {
                         done.fail((reply2 == null ? "Paid in game, but SSC couldn't be reached." : reply2.reason("Paid in game, but SSC couldn't mark it."))

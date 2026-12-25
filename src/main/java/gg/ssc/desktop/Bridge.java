@@ -423,7 +423,7 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         o.addProperty("scannable", c.showScannable);
         o.addProperty("stockAlerts", c.stockAlerts);
         o.addProperty("resolution", c.desktopResolution);
-        o.addProperty("ownsLocation", gg.ssc.ui.Screens.ownsAny());
+        o.addProperty("ownsLocation", gg.ssc.world.Chests.ownsAny());
         callback.success(o.toString());
     }
 

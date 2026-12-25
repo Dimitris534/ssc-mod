@@ -34,11 +34,11 @@ When an owner or manager closes one of their own registered shop chests, the mod
 
 ## In-game screens
 
-Press I for SSC home: Logistics (your locations, chests and stock), Banking and the Market board (what shops are asking to buy or sell, sorted by price, and shops due a scan). Settings there turn the chest outlines, the waypoint and stock alerts on or off.
+Press I to open SSC. Until your Minecraft account is linked, it shows the link code. After that it opens the SSC website in game, with Logistics, Banking and Market board. While its browser is still downloading you see a progress bar, and if it can't open you see why.
 
 ## Banking
 
-Banking screens show your accounts, their history and open payment requests. Depositing or paying runs the server's own command for you (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
+Banking shows your accounts, their history and open payment requests. Depositing or paying runs the server's own command for you (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
 
 ## The SSC website in game
 
@@ -51,7 +51,7 @@ The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The f
 | Mac with Apple Silicon, macOS 13 or newer | 136 MB   |
 | Mac with Intel, macOS 13 or newer         | 148 MB   |
 
-Windows and Linux on ARM have no browser, so the mod shows its own screens there. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
+Windows and Linux on ARM have no browser, so SSC can't open in game there. Scanning, outlines and trade history still work. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
 
 ## Updates
 

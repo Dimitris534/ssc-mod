@@ -194,6 +194,12 @@ public final class Chests {
         if (f != null) f.remove(sign);
     }
 
+    /** Whether the player owns or manages a location on this server. */
+    public static boolean ownsAny() {
+        for (Location l : locations()) if (l.mine()) return true;
+        return false;
+    }
+
     public static Chest at(Level world, BlockPos sign) {
         Dim d = dims.get(dimOf(world));
         return d == null ? null : d.bySign.get(sign.asLong());

@@ -4,6 +4,7 @@ import gg.ssc.Config;
 import gg.ssc.io.Api;
 import gg.ssc.io.Worker;
 import gg.ssc.mcef.Mcef;
+import gg.ssc.ui.Screens;
 import gg.ssc.ui.Toasts;
 import net.minecraft.client.Minecraft;
 
@@ -55,23 +56,30 @@ public final class Chromium {
                     // The link was removed on the website: forget it and show the link code, as uploads do.
                     Config.get().setToken(mc.getUser().getProfileId(), null);
                     Toasts.show("link", Toasts.Kind.WARN, "Link removed", "Link again to open the SSC desktop");
-                    gg.ssc.ui.Screens.openNative();
+                    mc.gui.setScreen(new Screens.LinkAccount());
                     return;
                 }
                 if (reply == null || !reply.ok() || !reply.body().has("code")) {
-                    Toasts.show("desktop", Toasts.Kind.ERR, "Can't open the SSC desktop", "Try again in a moment");
-                    gg.ssc.ui.Screens.openNative();
+                    failed(reply == null ? "Can't reach SSC. Check your internet connection and try again."
+                            : reply.reason("SSC couldn't sign you in. Try again in a minute."));
                     return;
                 }
                 String code = URLEncoder.encode(reply.body().get("code").getAsString(), StandardCharsets.UTF_8);
                 String url = Config.get().apiUrl.replaceAll("/+$", "") + "/api/desktop/enter?code=" + code;
                 if (!Mcef.init(ChromiumFiles.dir(), ChromiumFiles.dir().resolve("cache"))) {
-                    Toasts.show("desktop", Toasts.Kind.ERR, "Can't start the SSC desktop", "SSC opened its own screens instead");
-                    gg.ssc.ui.Screens.openNative();
+                    failed("Its browser couldn't start. Restart the game and try again.");
                     return;
                 }
                 Desktop.open(url);
             });
         });
+    }
+
+    /** Says why the desktop didn't open: on its own screen, or in a toast when the player has moved on to another. */
+    private static void failed(String why) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.screen() == null || mc.gui.screen() instanceof Screens.DesktopStatus)
+            mc.gui.setScreen(new Screens.DesktopStatus(why));
+        else Toasts.show("desktop", Toasts.Kind.ERR, "The SSC desktop didn't open", why);
     }
 }

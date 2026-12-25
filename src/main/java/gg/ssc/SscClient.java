@@ -187,7 +187,6 @@ public final class SscClient implements ClientModInitializer {
             gg.ssc.world.AppMarks.clearAll();
             HistoryWalk.left();
             gg.ssc.capture.BankRun.stop();
-            Screens.Remote.clear();
             RegisterMode.stop();
             Waypoint.clear();
             Chests.left();

@@ -30,7 +30,7 @@ public final class Config {
     /** The servers the mod works on (ADR-0044), as SSC last listed them; anywhere else it does nothing. */
     public java.util.List<String> serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
     /**
-     * Turns the in-game SSC desktop off, so SSC opens the mod's own screens (ADR-0043).
+     * Turns the in-game SSC desktop off, its browser download included (ADR-0043).
      * Named apart from "desktop", the switch until 0.3.4: every config saved then holds
      * "desktop": false, which nobody chose.
      */
