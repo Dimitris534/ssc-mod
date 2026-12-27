@@ -27,8 +27,11 @@ done
 	smoke/gg/ssc/mcef/Smoke.java ../src/main/java/org/lwjgl/glfw/GLFW.java $(find java -name '*.java')
 
 # Headless as Minecraft sets it, and on a Mac on the first thread, as its launcher does.
+# The arguments after the work folder are Minecraft's: Chromium on Windows reads them too.
 "$java_home/bin/java" ${mac[@]+"${mac[@]}"} -Djava.awt.headless=true --enable-native-access=ALL-UNNAMED \
-	-cp "smoke/build/classes${sep}smoke/build/lib/*" gg.ssc.mcef.Smoke "$archive" smoke/build/run
+	-cp "smoke/build/classes${sep}smoke/build/lib/*" gg.ssc.mcef.Smoke "$archive" smoke/build/run \
+	--username Smoke --version 26.3 --gameDir smoke/build/run --assetsDir smoke/build/run --assetIndex 1 \
+	--uuid 0 --accessToken 0 --clientId 0 --xuid 0 --versionType release --width 854 --height 480
 
 # Nothing of Chromium may outlive the game. (Windows: Smoke checks it itself.)
 if command -v pgrep >/dev/null; then

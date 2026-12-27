@@ -50,6 +50,9 @@ final class McefSetup {
     static CefSettings settings(Path cache) {
         CefSettings settings = new CefSettings();
         settings.windowless_rendering_enabled = true;
+        // On Windows Chromium reads the game's own launch arguments, and with Minecraft's
+        // --version it refuses to start. SWITCHES still reach it, through java-cef's app handler.
+        settings.command_line_args_disabled = true;
         settings.cache_path = cache.toAbsolutePath().toString();
         settings.locale = "en-US";
         settings.user_agent_product = "SSC-desktop/1";

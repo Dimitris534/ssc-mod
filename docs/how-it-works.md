@@ -22,7 +22,7 @@ Sales show what moved. A scan shows what is in the chest right now, including a 
 
 Click a shop's container (not its sign) and ChestShop answers with `Shop Information`. The mod reads that answer and sends it to SSC. A registered shop scanned recently shows how long until it is due again.
 
-ChestShop only answers a click from a player who can't open the chest. Your own chest just opens, so look at it and run `/shopinfo` instead. The mod reads that answer the same way.
+ChestShop only answers a click from a player who can't open the chest. Your own chest just opens, so look at it and run `/shopinfo` instead. The mod reads that answer the same way. A tag reminds you after you open one, and never on a shop you can't open.
 
 ## Registering your shops
 

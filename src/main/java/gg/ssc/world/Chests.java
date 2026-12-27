@@ -34,8 +34,9 @@ import java.util.concurrent.ScheduledFuture;
  * "Chest" is any ChestShop container: a chest, trapped chest or barrel.
  *
  * Fetched on join, then every 10 minutes with the ETag, so an unchanged list costs a
- * 304. Each chest's outline boxes are worked out when its chunk loads, never per
- * frame (ADR-0023). Game thread only, except the fetch itself.
+ * 304. Each chest's outline boxes are worked out when its chunk loads and again on
+ * a sweep once a second, never per frame (ADR-0023). Game thread only, except the
+ * fetch itself.
  */
 public final class Chests {
     private Chests() {}
@@ -47,7 +48,7 @@ public final class Chests {
         public final int loc;
         /** When the chest comes due for a scan, in minutes since 1970; -1 when this player's scan would not be taken. */
         public final long dueAtMinute;
-        /** Packed positions of the sign and its container (both halves of a double chest). */
+        /** Packed positions of the sign and its container (both halves of a double chest); null while either is missing. */
         public long[] boxes;
         /** Scanned this session: green from now on. */
         public boolean scanned;
@@ -173,17 +174,25 @@ public final class Chests {
     /** Never a location index, so a found shop is never drawn blue. */
     static final int FOUND = Integer.MIN_VALUE;
 
+    /** The chunk's signs, copied out first: looking up a container can add it to the map being walked, and then signs get skipped. */
+    private static final it.unimi.dsi.fastutil.longs.LongArrayList signs = new it.unimi.dsi.fastutil.longs.LongArrayList();
+
     private static void find(ClientLevel world, LevelChunk chunk) {
         String key = dimOf(world);
         Dim registered = dims.get(key);
         Dim f = found.computeIfAbsent(key, k -> new Dim());
-        boolean added = false;
+        signs.clear();
         for (net.minecraft.world.level.block.entity.BlockEntity be : chunk.getBlockEntities().values()) {
             if (!(be instanceof net.minecraft.world.level.block.entity.SignBlockEntity)) continue;
             long sign = be.getBlockPos().asLong();
             if (f.bySign.containsKey(sign) || (registered != null && registered.bySign.containsKey(sign))) continue;
-            long[] boxes = boxesFor(world, be.getBlockPos());
-            if (boxes.length < 2) continue; // not on a container
+            signs.add(sign);
+        }
+        boolean added = false;
+        for (int i = 0; i < signs.size(); i++) {
+            long sign = signs.getLong(i);
+            long[] boxes = outline(world, BlockPos.of(sign));
+            if (boxes == null) continue; // not on a container
             Chest c = new Chest(sign, FOUND, 0); // due until scanned, so its tag says "Scan me"
             c.boxes = boxes;
             f.add(c);
@@ -362,7 +371,7 @@ public final class Chests {
         if (here == null) return;
         for (Chest c : here.all) {
             BlockPos p = BlockPos.of(c.sign);
-            if (world.hasChunk(p.getX() >> 4, p.getZ() >> 4)) c.boxes = boxesFor(world, p);
+            if (world.hasChunk(p.getX() >> 4, p.getZ() >> 4)) c.boxes = outline(world, p);
         }
     }
 
@@ -373,66 +382,70 @@ public final class Chests {
      * completed here. Shop signs no location registered are found here too.
      */
     public static void chunkLoaded(ClientLevel world, LevelChunk chunk) {
-        String key = dimOf(world);
-        Dim d = dims.get(key);
         int cx = chunk.getPos().x(), cz = chunk.getPos().z();
         for (int x = cx - 1; x <= cx + 1; x++)
-            for (int z = cz - 1; z <= cz + 1; z++) {
-                boolean self = x == cx && z == cz;
-                if (!self && !world.hasChunk(x, z)) continue;
-                LevelChunk at = self ? chunk : world.getChunk(x, z);
-                find(world, at);
-                long pack = ChunkPos.pack(x, z);
-                recheck(world, d, pack);
-                recheck(world, found.get(key), pack);
-            }
+            for (int z = cz - 1; z <= cz + 1; z++)
+                if (x == cx && z == cz) sweep(world, chunk, x, z);
+                else sweep(world, x, z);
+    }
+
+    private static void sweep(ClientLevel world, int x, int z) {
+        if (world.hasChunk(x, z)) sweep(world, world.getChunk(x, z), x, z);
+    }
+
+    /** Looks for shop signs in a loaded chunk and works out the boxes of its chests again. */
+    private static void sweep(ClientLevel world, LevelChunk chunk, int x, int z) {
+        String key = dimOf(world);
+        find(world, chunk);
+        long pack = ChunkPos.pack(x, z);
+        recheck(world, dims.get(key), pack);
+        recheck(world, found.get(key), pack);
     }
 
     private static void recheck(ClientLevel world, Dim d, long chunk) {
         if (d == null) return;
         List<Chest> list = d.byChunk.get(chunk);
         if (list == null) return;
-        for (Chest c : list) c.boxes = boxesFor(world, BlockPos.of(c.sign));
+        for (int i = 0; i < list.size(); i++) {
+            Chest c = list.get(i);
+            c.boxes = outline(world, BlockPos.of(c.sign));
+        }
     }
 
-    private static final int REFRESH_TICKS = 20 * 20;
-    private static int ticks;
+    private static final int SWEEP_TICKS = 20;
+    /** Chunks each way from the player that hold everything in outline range. */
+    private static final int SWEEP_RADIUS = (int) Math.ceil(Outlines.RANGE / 16) + 1;
+    /** Chunks of the wider area looked at per sweep: all of it in about 20 s. */
+    private static final int SWEEP_CHUNKS = 16;
+    private static int ticks, sweepAt;
 
     /**
-     * Every 20 s, works the boxes out again for the chests near the player. A chunk can
-     * load before the one next to it, so a sign on a chunk edge can miss its container
-     * or the other half of a double chest; this puts the outline right without a relog.
+     * Once a second, looks again at the 9 chunks around the player and at the next few
+     * of the wider area. The server can send a sign or its container after the chunk,
+     * and shops get built and removed, so looking only when a chunk loads misses them.
      */
     public static void tick(Minecraft mc) {
-        if (++ticks < REFRESH_TICKS) return;
+        if (++ticks < SWEEP_TICKS) return;
         ticks = 0;
         ClientLevel world = mc.level;
         if (world == null || mc.player == null) return;
-        double px = mc.player.getX(), py = mc.player.getY(), pz = mc.player.getZ();
-        double range = Outlines.RANGE + 16;
-        double maxSq = range * range;
-        refresh(world, dims.get(dimOf(world)), px, py, pz, maxSq);
-        refresh(world, found.get(dimOf(world)), px, py, pz, maxSq);
+        int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+        for (int x = cx - 1; x <= cx + 1; x++)
+            for (int z = cz - 1; z <= cz + 1; z++) sweep(world, x, z);
+        int side = 2 * SWEEP_RADIUS + 1;
+        for (int i = 0; i < SWEEP_CHUNKS; i++) {
+            sweepAt = (sweepAt + 1) % (side * side);
+            sweep(world, cx - SWEEP_RADIUS + sweepAt % side, cz - SWEEP_RADIUS + sweepAt / side);
+        }
     }
 
-    /**
-     * The refresh key: fetches the chest list again, works out every nearby chest's
-     * boxes, and looks for shop signs again in the loaded chunks nearby.
-     */
+    /** The refresh key: looks at every chunk in outline range at once, and fetches the chest list again. */
     public static void rescan(Minecraft mc) {
         ClientLevel world = mc.level;
         if (world == null || mc.player == null) return;
-        ticks = 0;
-        double px = mc.player.getX(), py = mc.player.getY(), pz = mc.player.getZ();
-        double range = Outlines.RANGE + 16;
-        refresh(world, dims.get(dimOf(world)), px, py, pz, range * range);
-        int r = (int) Math.ceil(range / 16), cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
-        for (int x = cx - r; x <= cx + r; x++)
-            for (int z = cz - r; z <= cz + r; z++)
-                if (world.hasChunk(x, z)) find(world, world.getChunk(x, z));
-        refresh(world, found.get(dimOf(world)), px, py, pz, range * range);
-        ServerData server = mc.getCurrentServer();
-        if (!Link.linked() || server == null || server.ip == null) return;
+        int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+        for (int x = cx - SWEEP_RADIUS; x <= cx + SWEEP_RADIUS; x++)
+            for (int z = cz - SWEEP_RADIUS; z <= cz + SWEEP_RADIUS; z++) sweep(world, x, z);
         refetch(null);
     }
 
@@ -454,14 +467,11 @@ public final class Chests {
         });
     }
 
-    private static void refresh(ClientLevel world, Dim d, double px, double py, double pz, double maxSq) {
-        if (d == null) return;
-        for (Chest c : d.all) {
-            BlockPos p = BlockPos.of(c.sign);
-            double x = p.getX() - px, y = p.getY() - py, z = p.getZ() - pz;
-            if (x * x + y * y + z * z > maxSq || !world.hasChunk(p.getX() >> 4, p.getZ() >> 4)) continue;
-            c.boxes = boxesFor(world, p);
-        }
+    /** What to outline for a shop, or null while its sign or container isn't there. */
+    private static long[] outline(Level world, BlockPos sign) {
+        if (!(world.getBlockState(sign).getBlock() instanceof net.minecraft.world.level.block.SignBlock)) return null;
+        long[] boxes = boxesFor(world, sign);
+        return boxes.length < 2 ? null : boxes;
     }
 
     /** The sign, the container it sells from, and the other half of a double chest (CorpNode's rule). */

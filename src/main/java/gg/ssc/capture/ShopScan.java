@@ -74,6 +74,8 @@ public final class ShopScan {
     private static long pendingAt;
     /** The player ran /shopinfo, so its reply stays in chat. */
     private static boolean pendingTyped;
+    /** A chest screen opened after the click, so the player has access to the shop. */
+    private static boolean pendingOpened;
     /** Register mode: the sign of the shop whose container the player looks at. */
     private static long lookedAt = NONE;
     /** Register mode: the shop whose click opened the chat. */
@@ -86,7 +88,8 @@ public final class ShopScan {
 
     // The scan session: one toast that counts up.
     private static String scanId;
-    private static int sessionCount;
+    /** The shops scanned this session: scanning one again counts once. */
+    private static final java.util.Set<String> sessionShops = new java.util.HashSet<>();
     private static ScheduledFuture<?> sessionTimer;
 
     private static long lastClickAt;
@@ -169,6 +172,7 @@ public final class ShopScan {
         pendingClaim = gg.ssc.world.Claim.current();
         pendingAt = now;
         pendingTyped = typed;
+        pendingOpened = false;
         block = null;
         return true;
     }
@@ -185,16 +189,18 @@ public final class ShopScan {
     }
 
     /**
-     * No reply to a click, so the player can open this chest. In register mode a left
-     * click opens the chat with /shopinfo filled in; else the tag says to run it, once
-     * per chest, since a sign on a chest isn't always a shop. A slow reply still counts.
+     * No reply to a click. The player can open this chest, or a land claim refused the
+     * click before ChestShop saw it. In register mode a left click opens the chat with
+     * /shopinfo filled in. Else the tag says to run it, once per chest, and only when the
+     * chest opened or is registered to the player's own location: never on a stranger's
+     * shop. A slow reply still counts.
      */
     private static void noReply(long clickedAt, boolean left) {
         if (!unanswered(clickedAt)) return;
         Chests.Chest shop = pendingShop();
         if (shop != null && shop.notShop) return;
         if (!RegisterMode.on()) {
-            if (shop == null || shop.asked) return;
+            if (shop == null || shop.asked || !(pendingOpened || pendingWhy == Why.MINE)) return;
             shop.asked = true;
             tellLater = shop;
             return;
@@ -247,6 +253,7 @@ public final class ShopScan {
     public static void tick(Minecraft mc) {
         BlockPos sign = RegisterMode.on() && mc.level != null ? shopLookedAt(mc.level, false) : null;
         lookedAt = sign == null ? NONE : sign.asLong();
+        if (listening() && ChestOpen.isContainer(mc.gui.screen())) pendingOpened = true;
         if (typingFor != NONE && !(mc.gui.screen() instanceof ChatScreen)) typingFor = NONE;
         if (tellLater != null && mc.gui.screen() == null) {
             tellLater.flash(note("Run /shopinfo to scan me"), LONG_NOTE_MS);
@@ -377,7 +384,7 @@ public final class ShopScan {
         }
         if (scanId == null) {
             scanId = UUID.randomUUID().toString();
-            sessionCount = 0;
+            sessionShops.clear();
             // The whole session goes up in one call when it ends, not while the player scans.
             Uploads.hold();
         }
@@ -394,7 +401,7 @@ public final class ShopScan {
         if (pendingClaim != null && pendingClaim.length() <= 120) e.addProperty("claim", pendingClaim);
         Uploads.send("shop_info", String.join("\n", lines), e);
 
-        sessionCount++;
+        sessionShops.add(pendingDim + sign.asLong());
         // The result shows in the tag above the chest and the count in the action bar, not in toasts.
         if (chest != null) {
             chest.scanned = true;
@@ -422,7 +429,7 @@ public final class ShopScan {
             }
             RegisterMode.registered(sign.asLong());
         } else if (!RegisterMode.on()) {
-            String line = sessionCount + " scanned";
+            String line = sessionShops.size() + " scanned";
             Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(line), false);
         }
 

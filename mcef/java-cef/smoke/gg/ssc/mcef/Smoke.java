@@ -148,6 +148,8 @@ public final class Smoke {
         if (!CefApp.startup(McefSetup.SWITCHES)) throw new IllegalStateException("CefApp.startup said no");
         app = CefApp.getInstance(McefSetup.SWITCHES, McefSetup.settings(work.resolve("cache")));
         CefClient client = app.createClient();
+        if (CefApp.getState() != CefApp.CefAppState.INITIALIZED)
+            throw new IllegalStateException("Chromium did not start, its state is " + CefApp.getState());
         client.addMessageRouter(CefMessageRouter.create(new CefMessageRouterHandlerAdapter() {
             @Override
             public boolean onQuery(CefBrowser b, CefFrame f, long id, String request, boolean persistent, CefQueryCallback callback) {

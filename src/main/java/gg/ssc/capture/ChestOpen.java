@@ -49,8 +49,7 @@ public final class ChestOpen {
         if (chest == null) return;
         Screen now = mc.gui.screen();
         if (screen == null) {
-            if (now instanceof AbstractContainerScreen<?> s
-                    && !(now instanceof InventoryScreen) && !(now instanceof CreativeModeInventoryScreen)) screen = s;
+            if (isContainer(now)) screen = (AbstractContainerScreen<?>) now;
             else if (System.currentTimeMillis() - at > WAIT_MS) chest = null;
             return;
         }
@@ -58,6 +57,11 @@ public final class ChestOpen {
         send(screen.getMenu());
         chest = null;
         screen = null;
+    }
+
+    /** A chest's or barrel's screen, not the player's own inventory. */
+    static boolean isContainer(Screen s) {
+        return s instanceof AbstractContainerScreen<?> && !(s instanceof InventoryScreen) && !(s instanceof CreativeModeInventoryScreen);
     }
 
     private static void send(AbstractContainerMenu menu) {
