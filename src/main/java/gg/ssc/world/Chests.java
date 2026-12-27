@@ -55,6 +55,12 @@ public final class Chests {
         public boolean counted;
         /** The owner was asked this session to open it. */
         public boolean reminded;
+        /** The item its last scan this session named, code included ("Potion#jKD"), or null. */
+        public String item;
+        /** Its player was told this session to run /shopinfo. */
+        public boolean asked;
+        /** ChestShop said there is no shop here: a sign on an ordinary chest. */
+        public boolean notShop;
         /** The "Scan me" tag, built once when first drawn. */
         net.minecraft.network.chat.Component tag;
         /** A short note in the tag above the chest ("Registered", "Open it once"), shown until flashUntil. */
@@ -136,6 +142,12 @@ public final class Chests {
         return index >= 0 && index < locations.size() ? locations.get(index) : null;
     }
 
+    /** A location's index in the list, or -1. */
+    public static int indexOf(String id) {
+        for (int i = 0; i < locations.size(); i++) if (locations.get(i).id().equals(id)) return i;
+        return -1;
+    }
+
     /** The chests of the dimension the player is in, for drawing: registered ones, then every other shop found. */
     static Chest[] inWorld(Level world) {
         Dim d = dims.get(dimOf(world));
@@ -186,6 +198,23 @@ public final class Chests {
         Chest c = f == null ? null : f.bySign.get(sign.asLong());
         if (c != null) c.scanned = true;
         return c;
+    }
+
+    /** The shop no location registered whose sign this is, or null. */
+    public static Chest foundAt(Level world, BlockPos sign) {
+        Dim f = found.get(dimOf(world));
+        return f == null ? null : f.bySign.get(sign.asLong());
+    }
+
+    /**
+     * Register mode: what a chest still needs. 1: its Shop Information, which registers it.
+     * 2: opening it once, to count its filler. 0: nothing.
+     */
+    public static int step(Chest c) {
+        if (!gg.ssc.capture.RegisterMode.on() || c.notShop) return 0;
+        if (c.loc == FOUND) return 1;
+        if (c.loc != gg.ssc.capture.RegisterMode.locationIndex() || c.counted) return 0;
+        return c.scanned ? 2 : 1;
     }
 
     /** A registered chest is drawn as such, not also as a found shop. */
@@ -308,6 +337,8 @@ public final class Chests {
                     n.scanned = c.scanned;
                     n.counted |= c.counted;
                     n.reminded = c.reminded;
+                    n.item = c.item;
+                    n.asked = c.asked;
                     n.flash = c.flash;
                     n.flashUntil = c.flashUntil;
                 }
@@ -322,6 +353,7 @@ public final class Chests {
         locations = locs;
         accounts = owned;
         dims = next;
+        gg.ssc.capture.RegisterMode.listChanged();
         for (Map.Entry<String, Dim> e : next.entrySet())
             for (Chest c : e.getValue().all) unfind(e.getKey(), c.sign);
         ClientLevel world = Minecraft.getInstance().level;
@@ -401,10 +433,24 @@ public final class Chests {
         refresh(world, found.get(dimOf(world)), px, py, pz, range * range);
         ServerData server = mc.getCurrentServer();
         if (!Link.linked() || server == null || server.ip == null) return;
+        refetch(null);
+    }
+
+    /** Fetches the list now; {@code then} runs on the game thread once it is in, or has failed. */
+    public static void refetch(Runnable then) {
+        ServerData server = Minecraft.getInstance().getCurrentServer();
+        if (!Link.linked() || server == null || server.ip == null) {
+            if (then != null) then.run();
+            return;
+        }
         String host = server.ip;
         Worker.run(() -> {
             if (refresh != null) refresh.cancel(false);
-            fetch(host);
+            try {
+                fetch(host);
+            } finally {
+                if (then != null) Worker.toGame(then);
+            }
         });
     }
 

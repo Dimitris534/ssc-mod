@@ -4,8 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import gg.ssc.Config;
 import gg.ssc.capture.RegisterMode;
+import gg.ssc.capture.ShopScan;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -98,7 +100,9 @@ public final class Outlines {
             boolean note = c.flashUntil > nowMs;
             // A found shop not scanned yet says "Scan me" too.
             boolean due = c.due(nowMinute);
-            if (!note && (!showDue || c.loc == regLoc || !due)) continue;
+            // Register mode: what the chest still needs, or how to take the one looked at out.
+            boolean step = Chests.step(c) > 0 || (regLoc >= 0 && c.loc == regLoc && ShopScan.looksAt(c));
+            if (!note && !step && (!showDue || c.loc == regLoc || !due || c.notShop)) continue;
             long at = boxes[boxes.length > 1 ? 1 : 0];
             double x = BlockPos.getX(at) + 0.5 - camX, y = BlockPos.getY(at) - camY, z = BlockPos.getZ(at) + 0.5 - camZ;
             double sq = x * x + y * y + z * z;
@@ -117,8 +121,13 @@ public final class Outlines {
             tagged[i] = c;
             taggedSq[i] = sq;
         }
+        guide = null;
         for (int i = 0; i < n; i++) {
             shown[i] = tagged[i];
+            if (Chests.step(tagged[i]) > 0 && (guide == null || ShopScan.looksAt(tagged[i]))) {
+                guide = tagged[i];
+                guideNear = taggedSq[i] <= REACH_SQ;
+            }
             tagged[i] = null;
         }
         shownCount = n;
@@ -133,7 +142,8 @@ public final class Outlines {
         if (n == 0) return;
         long nowMs = System.currentTimeMillis();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() != null) return;
+        // The chat hides no tag: register mode's says to press Enter in it.
+        if (mc.gui.screen() != null && !(mc.gui.screen() instanceof ChatScreen)) return;
         var camera = mc.gameRenderer.mainCamera();
         Vec3 cam = camera.position();
         camera.getViewRotationProjectionMatrix(VIEW);
@@ -149,6 +159,7 @@ public final class Outlines {
             float sx = (POINT.x / POINT.w + 1f) * 0.5f * sw, sy = (1f - POINT.y / POINT.w) * 0.5f * sh;
             Component text;
             if (c.flashUntil > nowMs) text = c.flash;
+            else if (regLoc >= 0 && (c.loc == regLoc || Chests.step(c) > 0)) text = stepTag(c);
             else if (Config.get().showScannable) {
                 if (c.tag == null) c.tag = tagFor(c);
                 text = c.tag;
@@ -159,6 +170,30 @@ public final class Outlines {
             ctx.blitSprite(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, CARD, x, y, w, TAG_H, gg.ssc.ui.Sk.BAR);
             gg.ssc.ui.Sk.text(ctx, text, x + TAG_PAD, y, TAG_H, gg.ssc.ui.Sk.TEXT);
         }
+    }
+
+    /** How far a player can look at a shop for /shopinfo. */
+    private static final double REACH_SQ = 5 * 5;
+    /** Register mode: the one chest whose tag says what to do next; the others show only their step. */
+    private static Chests.Chest guide;
+    private static boolean guideNear;
+
+    private static final Component STEP_1 = bold("1/2"), STEP_2 = bold("2/2"),
+            CLOSER = bold("1/2 Come closer"), LOOK = bold("1/2 Look at me"),
+            CLICK = bold("1/2 Left-click me, then press Enter"), ENTER = bold("1/2 Press Enter"),
+            OPEN = bold("2/2 Now open me once"), REMOVE = bold("Registered. Ctrl+left-click removes me");
+
+    private static Component bold(String text) {
+        return Component.literal(text).setStyle(gg.ssc.ui.Sk.SMALL_BOLD);
+    }
+
+    private static Component stepTag(Chests.Chest c) {
+        int step = Chests.step(c);
+        if (step == 0) return REMOVE;
+        if (step == 1 && ShopScan.typingFor(c)) return ENTER;
+        if (c != guide) return step == 1 ? STEP_1 : STEP_2;
+        if (step == 2) return OPEN;
+        return ShopScan.looksAt(c) ? CLICK : guideNear ? LOOK : CLOSER;
     }
 
     private static Component tagFor(Chests.Chest c) {
@@ -173,7 +208,7 @@ public final class Outlines {
             if (boxes == null) continue;
             int color;
             if (c.loc == Chests.FOUND) {
-                if (c.scanned) {
+                if (c.scanned && regLoc < 0) {
                     if (!showDue) continue;
                     color = OK;
                 } else if (!test) color = FAINT;

@@ -69,7 +69,7 @@ public final class ChestOpen {
             ItemStack st = slot.getItem();
             if (st.isEmpty()) continue;
             JsonArray a = new JsonArray(3);
-            a.add(label(st));
+            a.add(name(st));
             a.add(st.getCount());
             a.add(st.getMaxStackSize());
             slots.add(a);
@@ -84,7 +84,18 @@ public final class ChestOpen {
         e.addProperty("z", sign.getZ());
         e.addProperty("dim", dim);
         Uploads.send("chest_slots", raw.toString(), e);
+        boolean first = !chest.counted;
         chest.counted = true;
+        if (RegisterMode.on() && chest.loc == RegisterMode.locationIndex()) RegisterMode.opened(chest, first);
+    }
+
+    /**
+     * The item under the name SSC keeps it by. ChestShop gives a special item a code
+     * ("Potion#jKD") that only the shop's reply tells, so the shop's own item takes it from there.
+     */
+    private static String name(ItemStack st) {
+        String label = label(st), shop = chest.item;
+        return shop != null && !shop.equals(label) && !st.getComponentsPatch().isEmpty() && ShopReply.plain(shop).equals(label) ? shop : label;
     }
 
     /** The item as ChestShop names it: its id in title case ("pale_oak_log" is "Pale Oak Log"). */

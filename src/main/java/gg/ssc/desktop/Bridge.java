@@ -370,21 +370,26 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
             }
             default -> {
                 String id = str(args, "location");
-                java.util.List<gg.ssc.world.Chests.Location> locs = gg.ssc.world.Chests.locations();
-                for (int i = 0; i < locs.size(); i++) {
-                    gg.ssc.world.Chests.Location l = locs.get(i);
-                    if (!l.id().equals(id)) continue;
-                    if (!l.mine()) break;
-                    gg.ssc.capture.RegisterMode.start(i);
-                    Desktop.stepAside();
-                    JsonObject o = new JsonObject();
-                    o.addProperty("name", l.name());
-                    callback.success(o.toString());
-                    return;
-                }
-                callback.failure(404, "You don't own or manage that location on this server.");
+                if (startRegister(id, callback)) return;
+                // A location made a moment ago isn't in the mod's list yet: get the list and look again.
+                gg.ssc.world.Chests.refetch(() -> {
+                    if (!startRegister(id, callback))
+                        callback.failure(404, "You don't own or manage that location on this server.");
+                });
             }
         }
+    }
+
+    private static boolean startRegister(String id, CefQueryCallback callback) {
+        int i = gg.ssc.world.Chests.indexOf(id);
+        gg.ssc.world.Chests.Location l = gg.ssc.world.Chests.location(i);
+        if (l == null || !l.mine()) return false;
+        gg.ssc.capture.RegisterMode.start(i);
+        Desktop.stepAside();
+        JsonObject o = new JsonObject();
+        o.addProperty("name", l.name());
+        callback.success(o.toString());
+        return true;
     }
 
     /**

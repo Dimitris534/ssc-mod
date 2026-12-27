@@ -20,13 +20,18 @@ ChestShop words every line from the customer's side: `bought` means your shop so
 
 Sales show what moved. A scan shows what is in the chest right now, including a restock from your own inventory, which is not a sale.
 
-Click a shop's container (not its sign) and ChestShop answers with `Shop Information`. The mod reads that answer when the chest is:
+Click a shop's container (not its sign) and ChestShop answers with `Shop Information`. The mod reads that answer and sends it to SSC. A registered shop scanned recently shows how long until it is due again.
 
-- one of your own registered shops,
-- someone's registered shop that is due a scan (SSC outlines these, and a scan can earn a reward), or
-- a shop you are adding while in register mode.
+ChestShop only answers a click from a player who can't open the chest. Your own chest just opens, so look at it and run `/shopinfo` instead. The mod reads that answer the same way.
 
-For any other container it does nothing. A shop scanned recently shows a toast with how long until it is due again.
+## Registering your shops
+
+Start it in Logistics with Register chest shops. Tags above the chests then say what to do next:
+
+1. `1/2 Left-click me, then press Enter`. The click opens the chat with `/shopinfo` filled in, and Enter sends it. When the answer comes, the chest is registered. Someone else's shop needs only the click.
+2. `2/2 Now open me once`. Open the chest and close it, so the mod can count the slots that hold other items. The tag then says `Done`.
+
+The line above your hotbar counts how many are done and how many you still have to open. Ctrl + left click takes a registered chest out again. Press the SSC key when you have finished.
 
 ## Chest capacity
 

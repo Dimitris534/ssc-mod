@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.world.phys.HitResult;
 
 import java.io.IOException;
@@ -28,8 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * A click on a ChestShop's chest or barrel shows its Shop Information; a click on the
@@ -43,37 +42,44 @@ import java.util.regex.Pattern;
  * container or the sign) removes a registered one. Game thread only.
  *
  * ChestShop only answers a container click from a player who can't open the container.
- * For your own shop, or one you have access to, the chest just opens, so the mod asks
- * with ChestShop's /shopinfo command instead.
+ * Your own shop, or one you have access to, just opens. Its player runs /shopinfo while
+ * looking at it, and that reply is read the same way (command()). In register mode the
+ * tags above the chests lead through it, and a left click opens the chat with the
+ * command filled in.
  */
 public final class ShopScan {
     private ShopScan() {}
 
     private static final long WAIT_FOR_REPLY_MS = 3_000;
-    /** How long a click waits for ChestShop's own reply before the mod asks for it. */
-    private static final long ASK_AFTER_MS = 800;
-    private static final String INFO_COMMAND = "shopinfo";
+    /** How long a click waits for ChestShop's reply before the player is told to run /shopinfo. */
+    private static final long NO_REPLY_MS = 800;
+    /** How far ChestShop's /shopinfo looks. */
+    private static final double LOOK_RANGE = 5;
+    /** No sign: no position in a world packs to this. */
+    private static final long NONE = Long.MIN_VALUE;
     private static final long BLOCK_QUIET_MS = 500;
     private static final long SESSION_IDLE_MS = 30_000;
     private static final int MAX_LINES = 12;
-
-    // The reply as CSN's jar reads it, matched on Jima's real one.
-    private static final Pattern PRICE = Pattern.compile("^\\s*(Buy|Sell)\\s+\\d");
-    private static final Pattern ITEM = Pattern.compile("^\\s*Item:\\s*(.+?)\\s*$");
-    private static final Pattern OWNER = Pattern.compile("^\\s*Owner:\\s*(\\S+)\\s*$");
 
     /** MARKET: a shop no location registered, scanned for Market board only (ADR-0045). */
     private enum Why { MINE, DUE, REGISTER, MARKET }
 
     // The click waiting for its reply.
     private static BlockPos pendingSign;
-    private static BlockPos pendingBox;
     private static String pendingDim;
     private static Why pendingWhy;
     private static Chests.Chest pendingChest;
     private static int pendingSlots;
     private static String pendingClaim;
     private static long pendingAt;
+    /** The player ran /shopinfo, so its reply stays in chat. */
+    private static boolean pendingTyped;
+    /** Register mode: the sign of the shop whose container the player looks at. */
+    private static long lookedAt = NONE;
+    /** Register mode: the shop whose click opened the chat. */
+    private static long typingFor = NONE;
+    /** Its player clicked it and got no reply: told once no screen covers the tag. */
+    private static Chests.Chest tellLater;
     private static List<String> block;
     private static boolean blockHasPrice;
     private static ScheduledFuture<?> blockTimer;
@@ -116,7 +122,7 @@ public final class ShopScan {
         // A click on the sign buys or sells; scans come from the container.
         if (onSign) {
             if (RegisterMode.on() && chest == null && isShop(world, sign))
-                Toasts.show("scan", Toasts.Kind.WARN, "Not registered", "Click the shop's chest or barrel, not its sign.");
+                Toasts.show("scan", Toasts.Kind.WARN, "Click the chest, not the sign", "Left-click it, then press Enter.");
             return InteractionResult.PASS;
         }
         // An owner's right click opens the chest: its slots are read when it closes.
@@ -129,7 +135,15 @@ public final class ShopScan {
         if (sign.asLong() == lastClickPos && now - lastClickAt < 1_000) return InteractionResult.PASS;
         lastClickPos = sign.asLong();
         lastClickAt = now;
-        BlockPos pos2 = sign;
+        if (!begin(world, sign, pos, chest, false)) return InteractionResult.PASS;
+        long clickedAt = pendingAt;
+        Worker.later(NO_REPLY_MS, () -> Worker.toGame(() -> noReply(clickedAt, left)));
+        return InteractionResult.PASS;
+    }
+
+    /** Waits for the reply about this shop. False when its scan would not be taken yet. */
+    private static boolean begin(Level world, BlockPos sign, BlockPos box, Chests.Chest chest, boolean typed) {
+        long now = System.currentTimeMillis();
         Why why;
         if (chest == null) {
             // Any other shop is scanned for Market board.
@@ -144,58 +158,107 @@ public final class ShopScan {
                     long hours = Math.max(1, (chest.dueAtMinute - nowMinute + 59) / 60);
                     chest.flash(note("Up to date, due in " + hours + (hours == 1 ? " hour" : " hours")), NOTE_MS);
                 }
-                return InteractionResult.PASS;
+                return false;
             }
         }
-        pendingSign = pos2;
-        pendingBox = pos.immutable();
+        pendingSign = sign;
         pendingDim = Chests.dimOf(world);
         pendingWhy = why;
         pendingChest = chest;
-        pendingSlots = slotsOf(world, pos);
+        pendingSlots = slotsOf(world, box);
         pendingClaim = gg.ssc.world.Claim.current();
         pendingAt = now;
+        pendingTyped = typed;
         block = null;
-        if (why == Why.REGISTER || why == Why.MINE)
-            Worker.later(ASK_AFTER_MS, () -> Worker.toGame(() -> ask(now)));
-        return InteractionResult.PASS;
+        return true;
     }
 
-    /** True while the click made at that time still has no reply. */
-    private static boolean unanswered(long clickedAt) {
-        return pendingSign != null && pendingAt == clickedAt && block == null;
+    /** True while the click or command of that time still has no reply. */
+    private static boolean unanswered(long at) {
+        return pendingSign != null && pendingAt == at && block == null;
+    }
+
+    /** The chest whose tag speaks for the pending scan: registered, or found nearby. May be null. */
+    private static Chests.Chest pendingShop() {
+        Level world = Minecraft.getInstance().level;
+        return pendingChest != null || world == null ? pendingChest : Chests.foundAt(world, pendingSign);
     }
 
     /**
-     * No reply came, so the player can open this chest: ask with /shopinfo. The command
-     * answers for the block looked at, so it is only sent while that is still this shop.
+     * No reply to a click, so the player can open this chest. In register mode a left
+     * click opens the chat with /shopinfo filled in; else the tag says to run it, once
+     * per chest, since a sign on a chest isn't always a shop. A slow reply still counts.
      */
-    private static void ask(long clickedAt) {
+    private static void noReply(long clickedAt, boolean left) {
         if (!unanswered(clickedAt)) return;
-        Minecraft mc = Minecraft.getInstance();
-        ClientPacketListener h = mc.getConnection();
-        boolean looking = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                && (hit.getBlockPos().equals(pendingBox) || hit.getBlockPos().equals(pendingSign));
-        if (h == null || !looking || h.getCommands().getRoot().getChild(INFO_COMMAND) == null) {
-            noReply(clickedAt, looking);
+        Chests.Chest shop = pendingShop();
+        if (shop != null && shop.notShop) return;
+        if (!RegisterMode.on()) {
+            if (shop == null || shop.asked) return;
+            shop.asked = true;
+            tellLater = shop;
             return;
         }
-        long askedAt = System.currentTimeMillis();
-        pendingAt = askedAt;
-        h.sendCommand(INFO_COMMAND);
-        Worker.later(WAIT_FOR_REPLY_MS, () -> Worker.toGame(() -> noReply(askedAt, true)));
+        if (shop != null && shop.loc == RegisterMode.locationIndex() && shop.counted) {
+            shop.flash(note("Already registered"), NOTE_MS);
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        long sign = pendingSign.asLong();
+        if (!left || mc.gui.screen() != null || lookedAt != sign || (shop != null && Chests.step(shop) != 1)) return;
+        typingFor = sign;
+        mc.gui.setScreen(new ChatScreen("/shopinfo", false));
     }
 
-    /** The click got no Shop Information. In register mode the player is told. */
-    private static void noReply(long at, boolean looking) {
-        if (!unanswered(at)) return;
-        boolean registering = pendingWhy == Why.REGISTER;
-        pendingSign = null;
-        if (!registering || !RegisterMode.on()) return;
-        Toasts.show("scan", Toasts.Kind.ERR, "Not registered", looking
-                ? "The server sent no Shop Information for this shop."
-                : "Click the chest again and keep looking at it for a second.");
+    /** ClientSendMessageEvents.COMMAND: the player ran /shopinfo, so its reply is a scan of the shop looked at. */
+    public static void command(String command) {
+        if (!ShopReply.asks(command) || !Link.linked()) return;
+        Level world = Minecraft.getInstance().level;
+        BlockPos sign = world == null ? null : shopLookedAt(world, true);
+        if (sign == null) {
+            if (RegisterMode.on()) lookAgain();
+            return;
+        }
+        if (!begin(world, sign, BlockPos.of(Chests.boxesFor(world, sign)[1]), Chests.at(world, sign), true)) return;
+        long askedAt = pendingAt;
+        Worker.later(WAIT_FOR_REPLY_MS, () -> Worker.toGame(() -> {
+            if (!unanswered(askedAt)) return;
+            Chests.Chest shop = pendingShop();
+            pendingSign = null;
+            if (shop != null && RegisterMode.on())
+                shop.flash(note("The server didn't answer. Left-click me again"), LONG_NOTE_MS);
+        }));
     }
+
+    private static void lookAgain() {
+        Toasts.show("scan", Toasts.Kind.WARN, "No shop there", "Look at the shop's chest and run /shopinfo again.");
+    }
+
+    /** The sign of the shop whose container (or sign, when signs count) the player looks at, or null. */
+    private static BlockPos shopLookedAt(Level world, boolean signs) {
+        Player me = Minecraft.getInstance().player;
+        if (me == null || !(me.pick(LOOK_RANGE, 1f, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
+        BlockPos pos = hit.getBlockPos();
+        if (!(world.getBlockState(pos).getBlock() instanceof SignBlock)) return shopSign(world, pos);
+        return signs && isShop(world, pos) ? pos.immutable() : null;
+    }
+
+    /** END_CLIENT_TICK: what the tags need to know about the player. */
+    public static void tick(Minecraft mc) {
+        BlockPos sign = RegisterMode.on() && mc.level != null ? shopLookedAt(mc.level, false) : null;
+        lookedAt = sign == null ? NONE : sign.asLong();
+        if (typingFor != NONE && !(mc.gui.screen() instanceof ChatScreen)) typingFor = NONE;
+        if (tellLater != null && mc.gui.screen() == null) {
+            tellLater.flash(note("Run /shopinfo to scan me"), LONG_NOTE_MS);
+            tellLater = null;
+        }
+    }
+
+    /** Register mode: whether the player looks at this shop's container. */
+    public static boolean looksAt(Chests.Chest c) { return c.sign == lookedAt; }
+
+    /** Register mode: whether the chat is open to send /shopinfo for this shop. */
+    public static boolean typingFor(Chests.Chest c) { return c.sign == typingFor; }
 
     /** A sign on a container; boxesFor always holds the sign itself. */
     private static boolean isShop(Level world, BlockPos sign) {
@@ -250,15 +313,24 @@ public final class ShopScan {
 
     /** A chat line while a click waits. Returns true when it belongs to the reply, so it stays out of chat. */
     static boolean line(String raw) {
+        // Who ran /shopinfo themselves sees its reply.
+        boolean hide = !pendingTyped;
         if (block == null) {
+            if (pendingTyped && raw.contains("No shop found")) {
+                Chests.Chest shop = pendingShop();
+                if (shop != null && pendingChest == null) shop.notShop = true;
+                pendingSign = null;
+                if (RegisterMode.on()) lookAgain();
+                return false;
+            }
             if (!raw.startsWith("Shop Information")) return false;
             block = new ArrayList<>(8);
             blockHasPrice = false;
             block.add(raw);
             restartBlockTimer();
-            return true;
+            return hide;
         }
-        boolean price = PRICE.matcher(raw).find();
+        boolean price = ShopReply.isPrice(raw);
         // After the price lines, anything else is other chat: the reply is over.
         if (blockHasPrice && !price) {
             finish();
@@ -268,7 +340,7 @@ public final class ShopScan {
         blockHasPrice |= price;
         if (block.size() >= MAX_LINES) finish();
         else restartBlockTimer();
-        return true;
+        return hide;
     }
 
     private static void restartBlockTimer() {
@@ -288,14 +360,12 @@ public final class ShopScan {
         block = null;
         pendingSign = null;
         if (lines == null || sign == null || !blockHasPrice) return;
+        // Register mode ended while the reply was on its way.
+        if (why == Why.REGISTER && !RegisterMode.on()) return;
+        if (tellLater != null && tellLater.sign == sign.asLong()) tellLater = null;
 
-        String item = "Chest", owner = null;
-        for (String l : lines) {
-            Matcher m = ITEM.matcher(l);
-            if (m.matches()) item = m.group(1);
-            Matcher o = OWNER.matcher(l);
-            if (o.matches()) owner = o.group(1);
-        }
+        ShopReply reply = ShopReply.of(lines);
+        String item = reply.item(), owner = reply.owner();
         if (why == Why.REGISTER && owner != null) {
             // An account belongs to one location at most (ADR-0019): SSC would refuse it.
             Integer at = Chests.accountLocation(owner);
@@ -319,7 +389,7 @@ public final class ShopScan {
         e.addProperty("scanId", scanId);
         if (why == Why.REGISTER) e.addProperty("registerTo", RegisterMode.locationId());
         if (slots > 0 && slots <= 54) e.addProperty("slots", slots);
-        int stack = stackOf(item);
+        int stack = item == null ? 0 : stackOf(ShopReply.plain(item));
         if (stack > 0) e.addProperty("stack", stack);
         if (pendingClaim != null && pendingClaim.length() <= 120) e.addProperty("claim", pendingClaim);
         Uploads.send("shop_info", String.join("\n", lines), e);
@@ -328,7 +398,9 @@ public final class ShopScan {
         // The result shows in the tag above the chest and the count in the action bar, not in toasts.
         if (chest != null) {
             chest.scanned = true;
-            chest.flash(note("Scanned"), NOTE_MS);
+            chest.item = item;
+            boolean done = RegisterMode.on() && chest.loc == RegisterMode.locationIndex() && chest.counted;
+            chest.flash(note(done ? "Already registered" : "Scanned"), NOTE_MS);
         }
         if (why == Why.MARKET) {
             Level world = Minecraft.getInstance().level;
@@ -336,19 +408,19 @@ public final class ShopScan {
             if (shop != null) shop.flash(note("Scanned for Market board"), NOTE_MS);
         }
         // Filler can only be counted from inside: ask the owner once per chest.
-        if (why == Why.MINE && chest != null && !chest.counted && !chest.reminded) {
+        if (why == Why.MINE && chest != null && !chest.counted && !chest.reminded && !RegisterMode.on()) {
             chest.reminded = true;
             chest.flash(note("Open it once to count filler"), LONG_NOTE_MS);
         }
         if (why == Why.REGISTER) {
             Level world = Minecraft.getInstance().level;
             if (world != null) {
-                // Filler can only be counted from inside: say so on the first click.
+                // Filler can only be counted from inside: its tag asks for that next.
                 Chests.Chest added = Chests.addLocal(world, sign, RegisterMode.locationIndex());
                 added.reminded = true;
-                added.flash(note("Registered. Now open it once"), LONG_NOTE_MS);
+                added.item = item;
             }
-            RegisterMode.addedOne();
+            RegisterMode.registered(sign.asLong());
         } else if (!RegisterMode.on()) {
             String line = sessionCount + " scanned";
             Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(line), false);
@@ -384,6 +456,7 @@ public final class ShopScan {
         String dim = Chests.dimOf(world);
         String token = Config.get().token(Minecraft.getInstance().getUser().getProfileId());
         Chests.Chest gone = Chests.removeLocal(world, sign);
+        RegisterMode.removed(sign.asLong());
         Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal("Chest removed"), false);
         Worker.run(() -> {
             JsonObject body = new JsonObject();

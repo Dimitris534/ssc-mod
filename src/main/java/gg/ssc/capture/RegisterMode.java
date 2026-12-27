@@ -5,6 +5,8 @@ import gg.ssc.world.Chests;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 
 /**
@@ -19,7 +21,10 @@ public final class RegisterMode {
     private static final long REPEAT_MS = 2_000;
 
     private static int loc = -1;
-    private static int added;
+    private static String id;
+    /** Chests registered and opened, and the signs of those still to open. */
+    private static int done;
+    private static final Set<Long> toOpen = new HashSet<>();
     private static ScheduledFuture<?> repeat;
 
     public static boolean on() { return loc >= 0; }
@@ -27,15 +32,24 @@ public final class RegisterMode {
     /** The location's index in the chest list, or -1. Read every frame by the outlines. */
     public static int locationIndex() { return loc; }
 
-    public static String locationId() {
-        Chests.Location l = Chests.location(loc);
-        return l == null ? null : l.id();
+    public static String locationId() { return id; }
+
+    /** A new chest list came: the picked location may have moved in it, or be gone. */
+    public static void listChanged() {
+        if (!on()) return;
+        int at = Chests.indexOf(id);
+        if (at < 0) stop();
+        else loc = at;
     }
 
     public static void start(int locationIndex) {
         stop();
+        Chests.Location l = Chests.location(locationIndex);
+        if (l == null) return;
         loc = locationIndex;
-        added = 0;
+        id = l.id();
+        done = 0;
+        toOpen.clear();
         show();
     }
 
@@ -43,12 +57,26 @@ public final class RegisterMode {
         // Leaving register mode ends the session: its chests upload in one call now.
         if (loc >= 0) ShopScan.endNow();
         loc = -1;
+        id = null;
         if (repeat != null) repeat.cancel(false);
         repeat = null;
     }
 
-    static void addedOne() {
-        added++;
+    static void registered(long sign) {
+        toOpen.add(sign);
+        show();
+    }
+
+    static void removed(long sign) {
+        if (toOpen.remove(sign)) show();
+    }
+
+    /** A chest of the picked location was opened and closed: its filler is counted. */
+    static void opened(Chests.Chest c, boolean first) {
+        toOpen.remove(c.sign);
+        if (!first) return;
+        done++;
+        c.flash(Component.literal("Done").setStyle(gg.ssc.ui.Sk.SMALL_BOLD), 3_000);
         show();
     }
 
@@ -58,9 +86,10 @@ public final class RegisterMode {
             stop();
             return;
         }
-        String line = added == 0
-                ? "Registering to " + l.name() + ". Click a shop's chest or barrel to add it"
-                : "Registering to " + l.name() + ", " + added + " added. Ctrl+click one to remove it";
+        String line = "Registering to " + l.name() + (done == 0 && toOpen.isEmpty()
+                ? ". Left-click a shop's chest, then press Enter"
+                : ", " + done + " done" + (toOpen.isEmpty() ? "" : ", " + toOpen.size() + " to open"))
+                + ". Press " + gg.ssc.SscClient.keyName() + " when finished";
         Minecraft.getInstance().gui.hud.setOverlayMessage(Component.literal(line), false);
         if (repeat != null) repeat.cancel(false);
         repeat = Worker.later(REPEAT_MS, () -> Worker.toGame(() -> {

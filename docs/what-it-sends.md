@@ -64,13 +64,13 @@ SSC answers how many sales it booked. Only after that answer does the mod run `/
 
 ### `shop_info`: one shop scan
 
-Sent when you click a shop container that is yours, that is due a scan, or that you are registering.
+Sent when a shop's `Shop Information` arrives after you click its container, or after you run `/shopinfo` while looking at it.
 
 ```json
 {
 	"id": "…",
 	"kind": "shop_info",
-	"raw": "Shop Information\nOwner: Steve\nItem: Diamond\nBuy 64 for 700\nSell 64 for 600",
+	"raw": "Shop Information:\nOwner: Steve\nStock: 128\nItem: Diamond\nBuy 64 for 700 Coins\nSell 64 for 600 Coins",
 	"clientTs": "…",
 	"x": 120,
 	"y": 64,
@@ -106,6 +106,8 @@ Sent when an owner or manager closes one of their own registered shop chests.
 	"dim": "overworld"
 }
 ```
+
+An item ChestShop gives a code, such as `Potion#jKD`, goes under that name when the shop was scanned in the same session.
 
 ## Reading SSC data
 

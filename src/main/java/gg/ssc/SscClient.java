@@ -115,6 +115,9 @@ public final class SscClient implements ClientModInitializer {
         ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, at) -> {
             if (Stoneworks.here()) gg.ssc.desktop.AppEvents.chat(message, false);
         });
+        net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(command -> {
+            if (Stoneworks.here()) ShopScan.command(command);
+        });
         AttackBlockCallback.EVENT.register((player, level, hand, pos, dir) ->
                 Stoneworks.here() ? ShopScan.attack(player, level, hand, pos, dir) : net.minecraft.world.InteractionResult.PASS);
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) ->
@@ -159,6 +162,7 @@ public final class SscClient implements ClientModInitializer {
             }
             Waypoint.tick(mc);
             gg.ssc.capture.ChestOpen.tick(mc);
+            ShopScan.tick(mc);
             Chests.tick(mc);
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ssc", "scan_tags"), (c, t) -> { if (Stoneworks.here()) gg.ssc.world.Outlines.hud(c, t); });
