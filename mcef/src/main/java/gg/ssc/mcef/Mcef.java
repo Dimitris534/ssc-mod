@@ -57,6 +57,9 @@ public final class Mcef {
             if (!CefApp.startup(McefSetup.SWITCHES)) return false;
             app = CefApp.getInstance(McefSetup.SWITCHES, McefSetup.settings(cache));
             client = app.createClient();
+            // java-cef only reports a failed start through its state. Pages would stay empty.
+            if (CefApp.getState() != CefApp.CefAppState.INITIALIZED)
+                throw new IllegalStateException("Chromium's state is " + CefApp.getState());
         } catch (Throwable t) {
             LOG.error("Chromium could not start", t);
             app = null;

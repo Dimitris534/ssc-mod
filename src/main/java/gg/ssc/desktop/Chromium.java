@@ -78,7 +78,7 @@ public final class Chromium {
     /** Says why the desktop didn't open: on its own screen, or in a toast when the player has moved on to another. */
     private static void failed(String why) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() == null || mc.gui.screen() instanceof Screens.DesktopStatus)
+        if (mc.gui.screen() == null || mc.gui.screen() instanceof Screens.DesktopStatus || mc.gui.screen() instanceof DesktopScreen)
             mc.gui.setScreen(new Screens.DesktopStatus(why));
         else Toasts.show("desktop", Toasts.Kind.ERR, "The SSC desktop didn't open", why);
     }

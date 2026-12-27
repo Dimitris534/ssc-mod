@@ -33,6 +33,9 @@ public final class Desktop {
     // The next DesktopScreen close keeps the page even when unpinned.
     static boolean keepOpen;
     private static CefMessageRouter router;
+    // When the page was last asked for, for the cover shown until its first picture.
+    private static long askedAt;
+    private static final long SLOW_NANOS = 15_000_000_000L;
 
     /**
      * A question from the game bridge, answered in DesktopScreen: extra lines
@@ -70,7 +73,10 @@ public final class Desktop {
             Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
             browser = Mcef.createBrowser(url, Math.max(1, (int) Math.round(r[2] * scale)), Math.max(1, (int) Math.round((r[3] - BAR) * scale)));
             browser.setFocus(true);
+            askedAt = System.nanoTime();
         }
+        // The screen this one replaces would close the page as it goes (Refresh on a page that never loaded).
+        if (mc.gui.screen() instanceof DesktopScreen) keepOpen = true;
         mc.gui.setScreen(new DesktopScreen());
     }
 
@@ -168,11 +174,30 @@ public final class Desktop {
             var hint = Sk.t("Press " + gg.ssc.SscClient.keyName() + " to use", Sk.SMALL);
             Sk.text(c, hint, x + w - 6 - Sk.width(hint), y, BAR, Sk.MUTED);
         }
-        if (browser == null) return;
+        if (!drawn()) {
+            drawCover(c, x, y + BAR, w, h - BAR, interactive);
+            return;
+        }
         McefTexture t = browser.texture();
-        if (t.ready())
-            c.blit(RenderPipelines.GUI_TEXTURED, t.id(), x, y + BAR, 0f, 0f, w, h - BAR,
-                    t.width(), t.height(), t.width(), t.height());
+        c.blit(RenderPipelines.GUI_TEXTURED, t.id(), x, y + BAR, 0f, 0f, w, h - BAR,
+                t.width(), t.height(), t.width(), t.height());
+    }
+
+    /** Whether the page has a picture. Chromium draws nothing until the site's first answer arrives. */
+    private static boolean drawn() {
+        return browser != null && browser.texture().ready();
+    }
+
+    /** Fills the page's place until its first picture, so the panel is never see-through. */
+    private static void drawCover(GuiGraphicsExtractor c, int x, int y, int w, int h, boolean interactive) {
+        c.fill(x, y, x + w, y + h, Sk.WINDOW);
+        boolean slow = System.nanoTime() - askedAt > SLOW_NANOS;
+        var title = Sk.t(slow ? "SSC is taking too long to load" : "Loading SSC", Sk.BOLD);
+        int top = y + h / 2 - 11;
+        Sk.text(c, title, x + (w - Sk.width(title)) / 2, top, 11, Sk.TEXT);
+        if (!slow || !interactive) return;
+        var hint = Sk.t("Press Refresh to try again", Sk.SMALL);
+        Sk.text(c, hint, x + (w - Sk.width(hint)) / 2, top + 13, 9, Sk.MUTED);
     }
 
     /** Asks the page to fetch its data again (chests scanned, money moved in game), keeping open windows. */
@@ -185,7 +210,15 @@ public final class Desktop {
 
     /** The title bar's Refresh: loads the page again from the server, so a new website build shows. Open windows close. */
     static void reloadPage() {
-        if (browser != null) browser.reloadIgnoreCache();
+        if (browser == null) return;
+        if (drawn()) {
+            browser.reloadIgnoreCache();
+            return;
+        }
+        // Nothing arrived yet, so there is no page to reload, and its sign-in code may have run out: start over.
+        close();
+        askedAt = System.nanoTime();
+        Chromium.openDesktop();
     }
 
     /** Where the title bar's Refresh sits, left of Pin, for clicks: x from, x to. */
