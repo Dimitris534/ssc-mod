@@ -32,6 +32,14 @@ class CommandPatternTest {
     }
 
     @Test
+    void chatCommandsNeverFit() throws IOException {
+        for (JsonElement e : vectors().getAsJsonArray("chat")) {
+            assertEquals(null, CommandPattern.parse(e.getAsString()), e.getAsString());
+            assertEquals(null, CommandPattern.parse("minecraft:" + e.getAsString() + " <to:player>"), e.getAsString());
+        }
+    }
+
+    @Test
     void commandsFitOrNot() throws IOException {
         for (JsonElement e : vectors().getAsJsonArray("commands")) {
             JsonObject v = e.getAsJsonObject();

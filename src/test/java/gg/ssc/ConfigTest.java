@@ -12,6 +12,11 @@ class ConfigTest {
     }
 
     @Test
+    void theConfigFileHoldsNoToken() {
+        assertFalse(new Gson().toJson(new Config()).contains("token"));
+    }
+
+    @Test
     void theDesktopIsOnUnlessThePlayerTurnsItOff() {
         assertFalse(new Config().desktopOff);
         assertFalse(read("{}").desktopOff);

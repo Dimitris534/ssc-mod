@@ -6,7 +6,6 @@ import gg.ssc.Config;
 import gg.ssc.world.Chests;
 import gg.ssc.world.Waypoint;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
@@ -18,18 +17,28 @@ import org.cef.handler.CefMessageRouterHandlerAdapter;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The game bridge (ADR-0043, docs/design/ingame-desktop.md): pages in the
  * desktop call window.cefQuery with {"action": ..., "args": {...}}.
  * The caller is the origin of the frame as Chromium reports it, never
- * something the page says. SSC's own site may do everything. A third-party
- * app staff added (docs/design/third-party-apps.md) may do what the player
- * switched on for it on its operator screen, kept in {@link Grants}. Any
- * other site gets the old read and waypoint actions once the player allows
- * them, and nothing else.
+ * something the page says. SSC's own site gets the short list in
+ * {@link #SSC_PAGE} and nothing else, so a broken or hacked site can't play
+ * for you (ADR-0072). A third-party app staff added
+ * (docs/design/third-party-apps.md) may do what the player switched on for it,
+ * kept in {@link Grants}, as far as they agreed in the game ({@link Consent}).
+ * Any other site gets the old read and waypoint actions once the player allows
+ * them, and nothing else. No page reads or sends chat.
+ *
+ * docs/access-list.md lists every action and event; AccessListTest fails when
+ * the two differ.
  */
 final class Bridge extends CefMessageRouterHandlerAdapter {
     /** What an unlisted site may ask for, after the player allows it. */
@@ -38,23 +47,42 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
     /** Actions only SSC's own site may call. */
     static final String SSC_ONLY = "ssc";
 
+    /** Every action a page can ask for, and the permission it needs, or SSC_ONLY. */
+    static final Map<String, String> ACTIONS = actions();
+
+    private static Map<String, String> actions() {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (String a : List.of("player.get", "hand.get", "inventory.get", "scoreboard.get", "tablist.get", "nearby.get", "sign.get"))
+            m.put(a, "you.read");
+        for (String a : List.of("waypoint.set", "waypoint.clear", "outline.show", "outline.clear", "toast.show", "hud.text"))
+            m.put(a, "world.show");
+        for (String a : List.of("menu.get", "menu.click", "menu.close", "inventory.move", "hotbar.select"))
+            m.put(a, "menus.act");
+        for (String a : List.of("desktop.stepAside", "desktop.return", "block.use", "entity.use", "look.at"))
+            m.put(a, "world.act");
+        for (String a : List.of("command.run", "commands.plan"))
+            m.put(a, "commands.run");
+        for (String a : List.of("bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
+                "settings.get", "settings.set", "grants.refresh"))
+            m.put(a, SSC_ONLY);
+        return Collections.unmodifiableMap(m);
+    }
+
+    /**
+     * All SSC's own page may ask for: what Banking, Logistics, the taskbar and the
+     * app setup use. The two that move money ask the player every time. It can't
+     * read the player, run a command, click or touch items.
+     */
+    static final Set<String> SSC_PAGE = Set.of("bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
+            "settings.get", "settings.set", "grants.refresh", "waypoint.set", "toast.show");
+
     /**
      * The permission an action needs, as staff approve it and players switch it
      * on (LINK_APP_PERMISSIONS in packages/shared); SSC_ONLY; or null when
      * there is no such action.
      */
     static String permissionOf(String action) {
-        return switch (action) {
-            case "player.get", "hand.get", "inventory.get", "scoreboard.get", "tablist.get", "nearby.get", "sign.get" -> "you.read";
-            case "waypoint.set", "waypoint.clear", "outline.show", "outline.clear", "toast.show", "hud.text" -> "world.show";
-            case "menu.get", "menu.click", "menu.close", "inventory.move", "hotbar.select" -> "menus.act";
-            case "desktop.stepAside", "desktop.return", "block.use", "entity.use", "look.at" -> "world.act";
-            case "command.run", "commands.plan" -> "commands.run";
-            case "chat.send" -> "chat.send";
-            case "bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
-                 "settings.get", "settings.set", "grants.refresh" -> SSC_ONLY;
-            default -> null;
-        };
+        return ACTIONS.get(action);
     }
 
     /** The old per-site levels, for sites that are not third-party apps; null for anything else. */
@@ -150,14 +178,69 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         }
     }
 
-    /** END_CLIENT_TICK: a held call fails after five minutes. */
+    // ---------- calls waiting for the player's yes in the game ----------
+
+    /** Calls from apps that may do more than the player agreed to in the game; retried after the answer. */
+    private static final List<Held> unagreed = new ArrayList<>();
+    /** Origins the player said no to since the desktop opened: not asked about again until they set the app up again. */
+    private static final Set<String> refused = new HashSet<>();
+
+    private static void waitForConsent(String origin, Runnable retry, CefQueryCallback cb) {
+        if (refused.contains(origin)) {
+            cb.failure(403, "The player said no to this app.");
+            return;
+        }
+        unagreed.add(new Held(origin, System.currentTimeMillis(), retry, cb));
+        askConsent();
+    }
+
+    /** Asks about the first waiting app, once no other question is open. */
+    private static void askConsent() {
+        if (unagreed.isEmpty() || Desktop.pendingAsk() != null) return;
+        String origin = unagreed.getFirst().origin();
+        Grants.App app = Grants.of(origin);
+        if (app == null || !app.setup() || Consent.covers(origin, app)) {
+            settle(origin);
+            return;
+        }
+        String name = app.name().length() > 40 ? app.name().substring(0, 40) : app.name();
+        Desktop.ask("Allow " + name + " in your game?", "From " + host(origin) + ". You can change this in SSC, under Account.",
+                Consent.lines(app), List.of("Allow", "Deny"), i -> {
+                    if (i == 0) Consent.agree(origin, app);
+                    else refused.add(origin);
+                    settle(origin);
+                });
+    }
+
+    /** Runs an app's waiting calls again: they go ahead, or fail when the player said no. */
+    private static void settle(String origin) {
+        for (Held h : new ArrayList<>(unagreed))
+            if (h.origin().equals(origin)) {
+                unagreed.remove(h);
+                h.retry().run();
+            }
+    }
+
+    /** A new page: an app the player said no to may ask again. */
+    static void newPage() {
+        refused.clear();
+    }
+
+    /** END_CLIENT_TICK: a held call fails after five minutes; a waiting question comes up when it can. */
     static void tick() {
-        if (held.isEmpty()) return;
+        askConsent();
+        expire(held, "The player has not set this app up yet.");
+        // An open question has its own answer.
+        if (Desktop.pendingAsk() == null) expire(unagreed, "The player has not answered yet.");
+    }
+
+    private static void expire(List<Held> calls, String why) {
+        if (calls.isEmpty()) return;
         long now = System.currentTimeMillis();
-        for (Held h : new ArrayList<>(held))
+        for (Held h : new ArrayList<>(calls))
             if (now - h.at() > HOLD_MS) {
-                held.remove(h);
-                h.cb().failure(408, "The player has not set this app up yet.");
+                calls.remove(h);
+                h.cb().failure(408, why);
             }
     }
 
@@ -165,6 +248,9 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
     static void reset() {
         for (Held h : held) h.cb().failure(409, "Not in a world");
         held.clear();
+        for (Held h : unagreed) h.cb().failure(409, "Not in a world");
+        unagreed.clear();
+        refused.clear();
     }
 
     private static void dispatch(String origin, long queryId, boolean persistent, String action, JsonObject args, CefQueryCallback callback) {
@@ -172,6 +258,10 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         Grants.App listed = ssc ? null : Grants.of(origin);
         if (listed != null && !listed.setup()) {
             hold(origin, listed, () -> dispatch(origin, queryId, persistent, action, args, callback), callback);
+            return;
+        }
+        if (listed != null && !Consent.covers(origin, listed)) {
+            waitForConsent(origin, () -> dispatch(origin, queryId, persistent, action, args, callback), callback);
             return;
         }
 
@@ -187,7 +277,8 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         }
 
         if (ssc) {
-            sscAction(action, args, callback);
+            if (SSC_PAGE.contains(action)) sscAction(action, args, callback);
+            else callback.failure(403, "SSC's own page can't do that");
             return;
         }
         if (permission.equals(SSC_ONLY)) {
@@ -230,7 +321,7 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         return;
     }
 
-    /** SSC's own site: everything, with a question before every command. */
+    /** SSC's own site: the actions in {@link #SSC_PAGE}. */
     private static void sscAction(String action, JsonObject args, CefQueryCallback callback) {
         if (action.startsWith("settings.")) {
             settings(action, args, callback);
@@ -245,37 +336,14 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
             case "bank.pay" -> pay(args, callback);
             // After an app's setup wizard: "declined" names an app the player said Not now to.
             case "grants.refresh" -> Grants.refresh(ok -> {
+                refused.clear();
                 release(ok ? str(args, "declined") : "");
                 if (ok) callback.success("{}");
                 else callback.failure(503, "Can't reach SSC. Try again in a minute.");
             });
-            case "command.run" -> {
-                String command = args.has("command") ? args.get("command").getAsString().trim() : "";
-                if (command.startsWith("/")) command = command.substring(1);
-                if (command.isEmpty() || command.length() > 256) {
-                    callback.failure(400, "Send a command");
-                    return;
-                }
-                String cmd = command;
-                // Every command from SSC is confirmed, every time: it may move money.
-                Desktop.ask("Run /" + cmd + "?", "SSC asked to run this command as you.", yes -> {
-                    if (!yes) {
-                        callback.failure(403, "The player said no");
-                        return;
-                    }
-                    ClientPacketListener h = Minecraft.getInstance().getConnection();
-                    if (h == null) {
-                        callback.failure(409, "Not in a world");
-                        return;
-                    }
-                    h.sendCommand(cmd);
-                    callback.success("{}");
-                });
-            }
-            default -> {
-                if (levelOf(action) != null) answer(action, args, callback);
-                else AppActions.run("SSC", action, args, callback);
-            }
+            case "waypoint.set" -> answer(action, args, callback);
+            case "toast.show" -> AppActions.run("SSC", action, args, callback);
+            default -> callback.failure(404, "Unknown action " + action);
         }
     }
 

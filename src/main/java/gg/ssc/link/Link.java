@@ -86,6 +86,22 @@ public final class Link {
         });
     }
 
+    /**
+     * Mods up to 0.3.9 kept the token in the game folder, where a shared config or backup
+     * may still hold a copy: SSC swaps it for a new one, and the copy stops working.
+     * An SSC that can't yet, or can't be reached, is asked again on the next join.
+     */
+    public static void replaceToken() {
+        UUID uuid = session().getProfileId();
+        if (!Config.get().replaceDue(uuid)) return;
+        Worker.run(() -> {
+            String old = Config.get().token(uuid);
+            if (old == null) return;
+            Api.Reply r = Api.call("POST", "/link/replace", null, old, null);
+            if (r.ok() && r.body().has("token")) Config.get().setToken(uuid, r.body().get("token").getAsString());
+        });
+    }
+
     /** The link screen closed: stop asking. */
     public static void cancel() {
         Worker.run(() -> {

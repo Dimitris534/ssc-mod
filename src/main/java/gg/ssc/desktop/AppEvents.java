@@ -5,13 +5,13 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.cef.callback.CefQueryCallback;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,17 +24,23 @@ import java.util.Set;
 public final class AppEvents {
     private AppEvents() {}
 
+    /** Every event a page can listen for, and the permission it needs. Chat is not one of them (ADR-0072). */
+    static final Map<String, String> EVENTS = Map.of(
+            "position", "you.read",
+            "inventory.changed", "you.read",
+            "menu.opened", "menus.act",
+            "menu.changed", "menus.act",
+            "menu.closed", "menus.act",
+            "desktop.returned", "world.act",
+            // A third-party app needs setting up: SSC's page opens its wizard.
+            "app.setup", Bridge.SSC_ONLY);
+
+    /** All SSC's own page may listen for. */
+    static final Set<String> SSC_PAGE = Set.of("app.setup");
+
     /** Which permission an event needs; null for an unknown event. */
     static String permissionOf(String event) {
-        return switch (event) {
-            case "position", "inventory.changed" -> "you.read";
-            case "chat.line", "actionbar" -> "chat.read";
-            case "menu.opened", "menu.changed", "menu.closed" -> "menus.act";
-            case "desktop.returned" -> "world.act";
-            // A third-party app needs setting up: SSC's page opens its wizard.
-            case "app.setup" -> Bridge.SSC_ONLY;
-            default -> null;
-        };
+        return EVENTS.get(event);
     }
 
     private record Sub(long queryId, String origin, boolean ssc, Set<String> events, CefQueryCallback cb) {}
@@ -47,10 +53,15 @@ public final class AppEvents {
         if (args.has("events") && args.get("events").isJsonArray())
             for (JsonElement e : args.getAsJsonArray("events")) events.add(e.getAsString());
         if (events.isEmpty() || events.stream().anyMatch(e -> permissionOf(e) == null)) {
-            cb.failure(400, "Send the events to listen for, such as [\"chat.line\", \"menu.opened\"]");
+            cb.failure(400, "Send the events to listen for, such as [\"position\", \"menu.opened\"]");
             return;
         }
-        if (!ssc) {
+        if (ssc) {
+            if (!SSC_PAGE.containsAll(events)) {
+                cb.failure(403, "SSC's own page can't listen for that");
+                return;
+            }
+        } else {
             Grants.App app = Grants.of(origin);
             for (String e : events)
                 if (app == null || !app.has(permissionOf(e))) {
@@ -79,18 +90,10 @@ public final class AppEvents {
                 if (Bridge.SSC_ONLY.equals(perm)) continue;
                 Grants.App app = Grants.of(s.origin());
                 // Switched off since it subscribed: it hears nothing more.
-                if (app == null || !app.has(perm)) continue;
+                if (app == null || !app.has(perm) || !Consent.covers(s.origin(), app)) continue;
             }
             s.cb().success(text);
         }
-    }
-
-    /** ClientReceiveMessageEvents: a chat line or the action bar, as the player sees it. */
-    public static void chat(Component message, boolean overlay) {
-        if (subs.isEmpty()) return;
-        JsonObject o = new JsonObject();
-        o.addProperty("text", message.getString());
-        fire(overlay ? "actionbar" : "chat.line", o);
     }
 
     // What the last tick saw, to send only changes.

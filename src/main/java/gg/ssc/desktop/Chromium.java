@@ -54,7 +54,10 @@ public final class Chromium {
             Worker.toGame(() -> {
                 if (reply != null && reply.status() == 401) {
                     // The link was removed on the website: forget it and show the link code, as uploads do.
-                    Config.get().setToken(mc.getUser().getProfileId(), null);
+                    if (!Config.get().dropToken(mc.getUser().getProfileId(), token)) {
+                        failed("SSC just renewed your link. Press " + gg.ssc.SscClient.keyName() + " again.");
+                        return;
+                    }
                     Toasts.show("link", Toasts.Kind.WARN, "Link removed", "Link again to open the SSC desktop");
                     mc.gui.setScreen(new Screens.LinkAccount());
                     return;

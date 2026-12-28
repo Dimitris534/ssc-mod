@@ -6,6 +6,7 @@ import gg.ssc.io.Worker;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,9 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * config/ssc.json: where SSC is, and one token per linked Minecraft account, so a
- * player who switches between alts stays linked on each. Read once at startup and
- * written on the ssc-io thread.
+ * config/ssc.json: where SSC is and the player's settings. Read once at startup and
+ * written on the ssc-io thread. It holds no secret: link tokens live in {@link Tokens},
+ * one per Minecraft account, so a player who switches between alts stays linked on each.
  */
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -25,8 +26,8 @@ public final class Config {
 
     /** The API root; the mod's routes are under /mod. Production by default (ADR-0027); dev sets its own in ssc.json. */
     public String apiUrl = "https://ssc-os-kappa.vercel.app";
-    /** Minecraft UUID (no dashes, lower case) to that account's link token. */
-    public Map<String, String> tokens = new HashMap<>();
+    /** Where mods up to 0.3.9 kept the link tokens. Moved to {@link Tokens} at startup, then gone from the file. */
+    private Map<String, String> tokens;
     /** The servers the mod works on (ADR-0044), as SSC last listed them; anywhere else it does nothing. */
     public java.util.List<String> serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
     /**
@@ -46,6 +47,8 @@ public final class Config {
      * "YYYY-MM-DD amount". Counts toward the player's daily limit in Auto mode.
      */
     public Map<String, String> appSpend = new HashMap<>();
+    /** What the player agreed to in the game for each third-party app, by the app's origin (ADR-0072). */
+    public Map<String, AppConsent> appConsents = new HashMap<>();
     /** The Scannable chests switch: off hides the yellow and green outlines and the Scan me tags. */
     public boolean showScannable = true;
     /** SSC home's Waypoint switch: off hides the marker without removing it. */
@@ -79,7 +82,7 @@ public final class Config {
             if (Files.exists(p)) {
                 Config c = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), Config.class);
                 if (c != null) {
-                    if (c.tokens == null) c.tokens = new HashMap<>();
+                    if (c.appConsents == null) c.appConsents = new HashMap<>();
                     if (c.bridgeGrants == null) c.bridgeGrants = new HashMap<>();
                     if (c.serverHosts == null || c.serverHosts.isEmpty())
                         c.serverHosts = new java.util.ArrayList<>(java.util.List.of("play.stoneworks.gg"));
@@ -97,13 +100,48 @@ public final class Config {
     }
 
     public String token(UUID uuid) {
-        return tokens.get(key(uuid));
+        return Tokens.get().token(Tokens.key(apiUrl, uuid));
     }
 
     public void setToken(UUID uuid, String token) {
-        if (token == null) tokens.remove(key(uuid));
-        else tokens.put(key(uuid), token);
+        try {
+            Tokens.get().put(Tokens.key(apiUrl, uuid), token);
+        } catch (IOException e) {
+            // Linked until the game closes; the player links again after that.
+            LoggerFactory.getLogger("ssc").error("[SSC] could not save the link: {}", e.getMessage());
+        }
+    }
+
+    /** SSC refused {@code refused}: forgets it, unless a newer token took its place meanwhile. True when forgotten. */
+    public boolean dropToken(UUID uuid, String refused) {
+        return Tokens.get().drop(Tokens.key(apiUrl, uuid), refused);
+    }
+
+    /** Whether this account's token was once in config/ssc.json, so SSC should replace it. */
+    public boolean replaceDue(UUID uuid) {
+        return Tokens.get().replaceDue(Tokens.key(apiUrl, uuid));
+    }
+
+    /** Moves the tokens an older mod left in config/ssc.json out of the game folder, and rewrites the file without them. */
+    public void moveTokens() {
+        if (tokens == null) return;
+        try {
+            Tokens.get().adopt(apiUrl, tokens);
+        } catch (IOException e) {
+            LoggerFactory.getLogger("ssc").error("[SSC] could not move the saved links: {}", e.getMessage());
+            return;
+        }
+        tokens = null;
         save();
+    }
+
+    /** What a player agreed to for one app: never less than what the app is allowed to do. */
+    public static final class AppConsent {
+        public java.util.List<String> permissions = new java.util.ArrayList<>();
+        public java.util.List<String> commands = new java.util.ArrayList<>();
+        public boolean auto;
+        public long moneyPerCall;
+        public long moneyPerDay;
     }
 
     /** Written to a temp file, then moved, so a crash never leaves half a config. */

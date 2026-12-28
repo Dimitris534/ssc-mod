@@ -70,6 +70,7 @@ public final class SscClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Config.load();
+        Config.get().moveTokens();
         gg.ssc.ui.Look.fromConfig();
         // ADR-0044: the list of servers the mod works on. No token.
         Stoneworks.refresh();
@@ -107,13 +108,7 @@ public final class SscClient implements ClientModInitializer {
         // ADR-0044: every hook below does nothing off the servers SSC lists.
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
             if (!Stoneworks.here()) return true;
-            boolean shown = ChatGate.allow(message, overlay);
-            // Pages that listen hear what the player sees, never what SSC hides.
-            if (shown) gg.ssc.desktop.AppEvents.chat(message, overlay);
-            return shown;
-        });
-        ClientReceiveMessageEvents.CHAT.register((message, signed, sender, params, at) -> {
-            if (Stoneworks.here()) gg.ssc.desktop.AppEvents.chat(message, false);
+            return ChatGate.allow(message, overlay);
         });
         net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(command -> {
             if (Stoneworks.here()) ShopScan.command(command);
@@ -177,6 +172,7 @@ public final class SscClient implements ClientModInitializer {
             if (!Stoneworks.here()) return;
             // Started before launch (PreLaunch); this retries a download that failed.
             gg.ssc.desktop.ChromiumFiles.prepare();
+            gg.ssc.link.Link.replaceToken();
             Uploads.kick();
             Chests.joined();
             gg.ssc.ui.Look.refresh();

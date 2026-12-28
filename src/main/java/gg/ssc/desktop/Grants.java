@@ -69,7 +69,9 @@ final class Grants {
             String origin = Bridge.originOf(o.get("origin").getAsString());
             if (origin == null) continue;
             Set<String> perms = new HashSet<>();
-            for (JsonElement p : o.getAsJsonArray("permissions")) perms.add(p.getAsString());
+            // A permission this mod does not have, such as the old chat ones, is dropped here.
+            for (JsonElement p : o.getAsJsonArray("permissions"))
+                if (Consent.LABELS.containsKey(p.getAsString())) perms.add(p.getAsString());
             List<String> cmds = new ArrayList<>();
             for (JsonElement c : o.getAsJsonArray("commands")) {
                 String pattern = c.isJsonObject() ? c.getAsJsonObject().get("pattern").getAsString() : c.getAsString();
@@ -122,6 +124,7 @@ final class Grants {
         Map<String, App> next = new HashMap<>(byOrigin);
         next.put(origin, app.withMode("auto"));
         byOrigin = Map.copyOf(next);
+        Consent.agree(origin, app.withMode("auto"));
         JsonObject body = new JsonObject();
         body.addProperty("origin", origin);
         send("/grant-mode", body);

@@ -52,7 +52,7 @@ final class AppCommands {
         List<String> options = offerAuto
                 ? List.of("Allow", "Allow all for this app", "Deny")
                 : List.of(d == Money.Decision.ASK ? "Allow" : "Allow once", "Deny");
-        Desktop.ask(title, detail, List.of(), options, i -> {
+        Desktop.ask(title, detail, offerAuto ? List.of("Allow all: its approved commands stop asking.", Consent.limits(app)) : List.of(), options, i -> {
             if (i == options.size() - 1) {
                 cb.failure(403, "The player said no");
                 return;

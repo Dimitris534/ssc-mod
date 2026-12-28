@@ -1,8 +1,8 @@
 # What the mod sends
 
-The mod talks to one server: the SSC API over HTTPS, at the address in `apiUrl` in `config/ssc.json`. All requests go through [`Api.call`](../src/main/java/gg/ssc/io/Api.java), apart from the update check in [`UpdateCheck`](../src/main/java/gg/ssc/io/UpdateCheck.java). Every request runs on the mod's one background thread, `ssc-io`.
+The mod's own code sends to one place: the SSC API over HTTPS, at the address in `apiUrl` in `config/ssc.json`. All requests go through [`Api.call`](../src/main/java/gg/ssc/io/Api.java), apart from the update check in [`UpdateCheck`](../src/main/java/gg/ssc/io/UpdateCheck.java). Every request runs on the mod's one background thread, `ssc-io`.
 
-Once linked, each request carries `Authorization: Bearer <token>`, the link token SSC gave the mod. Removing the link on the SSC website stops the uploads at once: the mod gets a 401 and stops.
+Once linked, each request carries `Authorization: Bearer <token>`, the link token SSC gave the mod. Removing the link on the SSC website stops the uploads at once: the mod gets a 401 and stops. [What it reads](what-it-reads.md#files) says where the token is kept.
 
 The in-game browser's files come from `home-pc.tailbac3d7.ts.net`, SSC's own server, with no token or player details in the request (see [how it works](how-it-works.md#the-ssc-website-in-game)).
 
@@ -10,11 +10,12 @@ The only other server the mod contacts is Mojang's session server, once, while l
 
 ## Before you link
 
-| Request                | Sends                             | When                                                |
-| ---------------------- | --------------------------------- | --------------------------------------------------- |
-| `GET /api/mod/latest`  | nothing                           | once per game session, to see if a newer jar is out |
-| `POST /mod/link/start` | your Minecraft name and UUID      | you open the link screen                            |
-| `POST /mod/link/poll`  | the device code from `link/start` | every few seconds while the link screen waits       |
+| Request                | Sends                             | When                                                   |
+| ---------------------- | --------------------------------- | ------------------------------------------------------ |
+| `GET /api/mod/latest`  | nothing                           | once per game session, to see if a newer jar is out    |
+| `GET /mod/servers`     | nothing                           | when the game starts, for the servers the mod works on |
+| `POST /mod/link/start` | your Minecraft name and UUID      | you open the link screen                               |
+| `POST /mod/link/poll`  | the device code from `link/start` | every few seconds while the link screen waits          |
 
 ```json
 { "mcName": "Steve", "mcUuid": "8667ba71-b85a-4004-af54-457a9734eed7" }
@@ -113,26 +114,33 @@ An item ChestShop gives a code, such as `Potion#jKD`, goes under that name when 
 
 These only fetch from SSC. `host` is the address of the server you joined.
 
-| Request                                    | For                                                             |
-| ------------------------------------------ | --------------------------------------------------------------- |
-| `GET /mod/chests?host=…`                   | the registered chests to outline, and which ones are due a scan |
-| `GET /mod/locations?host=…`                | your Logistics locations                                        |
-| `GET /mod/locations/<id>/chests?host=…`    | one location's chests and stock                                 |
-| `GET /mod/market?host=…`                   | the Market board                                                |
-| `GET /mod/look`                            | your SSC colours, so the screens match the website              |
-| `GET /mod/bank?host=…`                     | your Banking accounts                                           |
-| `GET /mod/bank/<org>/accounts/<id>/ledger` | one account's history                                           |
-| `GET /mod/bank/<org>/requests`             | open payment requests                                           |
+| Request                  | For                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `GET /mod/chests?host=…` | the registered chests to outline, and which ones are due a scan              |
+| `GET /mod/look`          | your SSC colours, so the screens match the website                           |
+| `GET /mod/bank?host=…`   | your Banking accounts and vaults, before a deposit                           |
+| `GET /mod/bridge-grants` | what each third-party app on your desktop may do, when the SSC desktop opens |
+
+## Sent without a button
+
+| Request                  | Sends                                                     | When                                             |
+| ------------------------ | --------------------------------------------------------- | ------------------------------------------------ |
+| `POST /mod/registry`     | the game's list of item names, nothing about you          | once per game session, after you join            |
+| `POST /mod/link/replace` | only the link token, to get a new one                     | once, if yours came from a mod older than 0.3.10 |
+| `POST /mod/app-spend`    | the third-party app's address, the command and the amount | an app ran a command that moves money            |
 
 ## Actions you start
 
-Each of these happens only when you press its button.
+Each of these happens only when you do what the last column says.
 
-| Request                              | Sends                                                                                     | After                              |
-| ------------------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------- |
-| `POST /mod/chests/remove`            | `dim`, `x`, `y`, `z` of the chest                                                         | Ctrl + left click in register mode |
-| `POST /mod/bank/withdrawals`         | `org`, `account`, `amount`                                                                | you ask to withdraw                |
-| `POST /mod/bank/deposits`            | `org`, `account`, `host`, the server's reply line, a random `clientRef`, and a screenshot | you deposit in game                |
-| `POST /mod/bank/<org>/requests/paid` | the player paid, the total, and the server's reply lines                                  | you pay a payment request in game  |
+| Request                              | Sends                                                                                     | After                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `POST /mod/desktop/code`             | only the link token                                                                       | you open SSC in game                         |
+| `POST /mod/chests/remove`            | `dim`, `x`, `y`, `z` of the chest                                                         | Ctrl + left click in register mode           |
+| `POST /mod/bank/deposits`            | `org`, `account`, `host`, the server's reply line, a random `clientRef`, and a screenshot | you confirm a deposit in game                |
+| `POST /mod/bank/<org>/requests/paid` | the player paid, the total, and the server's reply lines                                  | you confirm paying a payment request in game |
+| `POST /mod/grant-mode`               | the third-party app's address                                                             | you press Allow all for an app               |
+
+`desktop/code` answers with a one-time code. The in-game browser trades it for a sign-in to the SSC website, which the browser forgets when the game closes. From there the website sends what any visit to it sends.
 
 The deposit screenshot is the only image the mod ever takes. It is your game view at that moment, with chat showing the server's deposit reply, at most 1280 pixels wide, as JPEG ([`Proof`](../src/main/java/gg/ssc/capture/Proof.java)). Banking staff use it as proof of the deposit.

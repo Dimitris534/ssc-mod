@@ -143,23 +143,6 @@ public final class AppActions {
                     p.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(at(args)));
                     cb.success("{}");
                 }
-                case "command.run" -> {
-                    String cmd = str(args, "command");
-                    if (cmd.startsWith("/")) cmd = cmd.substring(1);
-                    if (cmd.isEmpty() || cmd.length() > 256) throw new IllegalArgumentException();
-                    expectMenu();
-                    mc.getConnection().sendCommand(cmd);
-                    cb.success("{}");
-                }
-                case "chat.send" -> {
-                    String msg = str(args, "message");
-                    if (msg.isEmpty() || msg.length() > 256 || msg.startsWith("/")) {
-                        cb.failure(400, "Send a chat message up to 256 characters. Commands go through command.run.");
-                        return;
-                    }
-                    mc.getConnection().sendChat(msg);
-                    cb.success("{}");
-                }
                 default -> cb.failure(404, "Unknown action " + action);
             }
         } catch (RuntimeException e) {

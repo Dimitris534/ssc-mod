@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,6 +21,16 @@ final class CommandPattern {
 
     private static final Pattern LITERAL = Pattern.compile("^[a-z0-9_:-]{1,32}$");
     private static final Pattern SLOT = Pattern.compile("^<([a-z][a-zA-Z0-9]{0,15}):(player|item|word|money|text|int:(\\d{1,9})-(\\d{1,9}))>$");
+    /**
+     * Commands that speak for the player. No app may run them, whatever staff
+     * approved: apps have no chat (ADR-0072). CHAT_COMMANDS in packages/shared is
+     * the same list. A server's own chat command that is missing here is for
+     * staff to refuse.
+     */
+    private static final Set<String> CHAT = Set.of("msg", "tell", "w", "whisper", "m", "t", "pm", "dm", "message", "r", "reply",
+            "me", "say", "teammsg", "tm", "mail", "emsg", "etell", "ewhisper", "epm", "er", "ereply", "eme", "email",
+            "g", "global", "l", "local", "ch", "channel", "chat", "tc", "nc", "ac", "pc", "townchat", "nationchat", "allychat",
+            "partychat", "shout", "broadcast", "bc", "helpop");
     private static final Pattern PLAYER = Pattern.compile("^[A-Za-z0-9_]{3,16}$");
     private static final Pattern ITEM = Pattern.compile("^[a-z0-9_:.]{1,64}$");
     private static final Pattern WORD = Pattern.compile("^[A-Za-z0-9_-]{1,32}$");
@@ -38,6 +49,8 @@ final class CommandPattern {
         for (int i = 0; i < tokens.length; i++) {
             String t = tokens[i];
             if (LITERAL.matcher(t).matches()) {
+                // "minecraft:msg" is msg.
+                if (i == 0 && CHAT.contains(t.substring(t.lastIndexOf(':') + 1))) return null;
                 out.add(new Slot("literal", t, 0, 0));
                 continue;
             }

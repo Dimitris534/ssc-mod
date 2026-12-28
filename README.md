@@ -8,7 +8,8 @@ This repository is the mod's full source. You can read every line it runs and bu
 
 - [What it reads](docs/what-it-reads.md): the chat lines, clicks and chest contents it looks at, and when.
 - [What it sends](docs/what-it-sends.md): every request to SSC, with an example of each.
-- [What it never does](docs/what-it-never-does.md): your Minecraft login, your other chat, your inventory, commands you did not ask for.
+- [What it never does](docs/what-it-never-does.md): your Minecraft login, your other chat, commands you did not agree to.
+- [Access list](docs/access-list.md): every place in the code that can run a command, see chat, touch items or reach the network, and what a web page can ask for. The build fails when the code differs from it.
 - [How it works](docs/how-it-works.md): linking, sales history, shop scans, banking, the market board.
 
 The short version: the mod sends no game data until you link it to your SSC account, and your Minecraft access token never goes to SSC. To prove you own the account, the mod makes the same call to Mojang that joining any server makes.
@@ -19,7 +20,7 @@ The short version: the mod sends no game data until you link it to your SSC acco
 2. Download `ssc-<version>.jar` from this repository's [Releases](../../releases), or from the SSC website, and put it in your `mods` folder.
 3. Start the game, join Stoneworks and press I (or type `/ssc`). The first time, it shows a link code. Enter it on the SSC website under Account.
 
-Settings are in `config/ssc.json`. Unsent data waits in `config/ssc/spool.jsonl` until SSC confirms it got it.
+Settings are in `config/ssc.json`. Your link token is kept [outside the game folder](docs/what-it-reads.md#files). Unsent data waits in `config/ssc/spool.jsonl` until SSC confirms it got it.
 
 ## Check the jar you have
 
@@ -42,8 +43,10 @@ The jar lands in `build/libs/`. The build is reproducible, so a jar you build fr
 src/main/java/gg/ssc/
   SscClient.java     startup: reads the config, registers the key, the chat hook and the click hooks
   Config.java        config/ssc.json
+  Tokens.java        the link tokens, outside the game folder
   link/              linking to your SSC account
   capture/           everything that reads the game: sales history, shop scans, chest slots, banking replies
+  desktop/           the in-game browser, what its pages can ask for, and your answers
   io/                the one network thread, the upload queue, the update check
   ui/                the in-game screens and toasts
   world/             chest outlines and the waypoint
@@ -71,4 +74,4 @@ The bundled MCEF in `mcef/` is LGPL-2.1-or-later, and its java-cef part is BSD-l
 
 Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Found a security problem? See [SECURITY.md](SECURITY.md). The license is in [LICENSE](LICENSE): you may read, build and run the code, but not reuse or redistribute it.
+Found a security problem? See [SECURITY.md](SECURITY.md).

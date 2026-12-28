@@ -69,6 +69,7 @@ public final class Desktop {
         if (browser == null) {
             int[] r = rect(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
             double scale = scale();
+            Bridge.newPage();
             router = Mcef.addQueryHandler(new Bridge());
             Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
             browser = Mcef.createBrowser(url, Math.max(1, (int) Math.round(r[2] * scale)), Math.max(1, (int) Math.round((r[3] - BAR) * scale)));

@@ -4,7 +4,7 @@
 
 1. Press I or type `/ssc`. While the mod is not linked, this shows a short link code.
 2. On the SSC website, open Account, press Link account and enter the code.
-3. The mod gets a link token and saves it in `config/ssc.json`. The screen closes by itself.
+3. The mod gets a link token and saves it outside the game folder ([where, and how it is protected](what-it-reads.md#files)). The screen closes by itself.
 
 One SSC account can link several Minecraft accounts: alts, or a company's shop account. Each link is one Minecraft UUID. Removing it on the website stops that account's uploads.
 
@@ -43,7 +43,7 @@ Press I to open SSC. Until your Minecraft account is linked, it shows the link c
 
 ## Banking
 
-Banking shows your accounts, their history and open payment requests. Depositing or paying runs the server's own command for you (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
+Banking shows your accounts, their history and open payment requests. Depositing or paying first shows you the exact command in the game. After you confirm, the mod runs it (`/la deposit`, `/la withdraw` or `/pay`), waits up to 10 seconds for the server's answer and reports it to SSC. A deposit also takes one screenshot with the server's reply in chat, as proof.
 
 ## The SSC website in game
 
@@ -57,6 +57,18 @@ The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The f
 | Mac with Intel, macOS 13 or newer         | 148 MB   |
 
 Windows and Linux on ARM have no browser, so SSC can't open in game there. Scanning, outlines and trade history still work. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
+
+## What a page can ask the mod for
+
+A page in the in-game browser reaches the game only by asking the mod, and the mod checks the page's address as the browser reports it ([`Bridge`](../src/main/java/gg/ssc/desktop/Bridge.java)). [The access list](access-list.md) has every action.
+
+- **SSC's website** can start a deposit or a payment, which you confirm in the game each time. It can also start Register mode, change the mod's settings, set a waypoint and show a toast.
+- **Third-party apps** that SSC staff added can do what you allowed. You choose in the app's setup, then the mod asks you once more in the game and remembers that answer on your computer. If the app's permissions, commands or money limits grow later, the mod asks again before the app can do anything.
+- **Any other website** can ask to see your name, position and held item, or to set your waypoint. The mod asks you first.
+
+The questions are drawn by the mod over the page, so a page can't press Allow for you.
+
+If someone broke into the SSC website, they could still see and do what the website itself can do with your SSC account, and could ask you to confirm a deposit or a payment. They could not run other commands, read or send chat, or touch your items. Read the command in the question before you press Allow.
 
 ## Updates
 

@@ -115,7 +115,11 @@ public final class Uploads {
             }
             if (reply.status() == 401) {
                 // The link was removed on the website: stop until they link again.
-                Config.get().setToken(uuid(), null);
+                if (!Config.get().dropToken(uuid(), token)) {
+                    // A newer token took its place: try again with that one.
+                    pending = Worker.later(waitMs, Uploads::flush);
+                    return;
+                }
                 Toasts.show("link", Toasts.Kind.WARN, "Link removed", "Press " + gg.ssc.SscClient.keyName() + " to link again");
                 return;
             }
