@@ -55,6 +55,10 @@ public final class Config {
     public boolean showWaypoint = true;
     /** Most pixels the in-game desktop's page is drawn with, top to bottom (Personalization). */
     public int desktopResolution = 720;
+    /** How often a shared block screen sends its picture, in milliseconds: one of WallShare.SPEEDS. */
+    public int shareEvery = 2000;
+    /** How many pixels high that picture is: one of Tiles.QUALITIES. */
+    public int shareHeight = 480;
     /** SSC home's Stock alerts switch, for owners and managers. */
     public boolean stockAlerts = true;
     /** The welcome screen's Never show this again. */

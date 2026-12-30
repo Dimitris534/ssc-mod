@@ -32,6 +32,7 @@ public class AccessListTest {
             Map.entry("ClientSendMessageEvents", Pattern.compile("ClientSendMessageEvents\\.\\w+\\.register")),
             Map.entry("getChat", Pattern.compile("\\.getChat\\(")),
             Map.entry("getInventory", Pattern.compile("\\.getInventory\\(")),
+            Map.entry("getMainHandItem", Pattern.compile("\\.getMainHandItem\\(")),
             Map.entry("handleContainerInput", Pattern.compile("\\.handleContainerInput\\(")),
             Map.entry("useItemOn", Pattern.compile("\\.useItemOn\\(")),
             Map.entry("useItem", Pattern.compile("\\.useItem\\(")),

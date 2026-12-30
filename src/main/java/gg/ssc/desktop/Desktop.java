@@ -19,7 +19,8 @@ import java.util.function.IntConsumer;
  * The in-game SSC desktop's page (ADR-0043): one Chromium browser, its place on
  * the screen, and whether it is pinned. Pinned, it stays on the HUD while the
  * player plays, and the cursor key (/ unless rebound) opens DesktopScreen over
- * it to use it. Unpinned, it lives only while DesktopScreen is open.
+ * it to use it. Unpinned, it lives only while DesktopScreen is open. The same
+ * page can sit on the side of a block instead (Walls, ADR-0075).
  */
 public final class Desktop {
     private Desktop() {}
@@ -63,22 +64,46 @@ public final class Desktop {
         return browser;
     }
 
+    /** Whether the cursor is over the page now, on the panel or on a block screen. */
+    static boolean inUse() {
+        return Minecraft.getInstance().gui.screen() instanceof PageScreen;
+    }
+
+    /** Gives the player the cursor over the page, where the page is now. */
+    static void show() {
+        Minecraft.getInstance().gui.setScreen(Walls.on() ? new WallScreen() : new DesktopScreen());
+    }
+
+    /** Whether a deposit's screenshot is being taken, so nothing of SSC may be in view. */
+    static boolean hidden() {
+        return hidden;
+    }
+
     /** Opens the page at {@code url} (or keeps the open one) and shows it with the cursor. Render thread. */
     static void open(String url) {
         Minecraft mc = Minecraft.getInstance();
         if (browser == null) {
-            int[] r = rect(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
-            double scale = scale();
+            int[] size = Walls.on() ? wallSize(Walls.wall()) : panelSize(mc);
             Bridge.newPage();
             router = Mcef.addQueryHandler(new Bridge());
             Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
-            browser = Mcef.createBrowser(url, Math.max(1, (int) Math.round(r[2] * scale)), Math.max(1, (int) Math.round((r[3] - BAR) * scale)));
+            browser = Mcef.createBrowser(url, size[0], size[1]);
             browser.setFocus(true);
             askedAt = System.nanoTime();
         }
+        if (Walls.on()) {
+            Walls.opened();
+            return;
+        }
         // The screen this one replaces would close the page as it goes (Refresh on a page that never loaded).
-        if (mc.gui.screen() instanceof DesktopScreen) keepOpen = true;
-        mc.gui.setScreen(new DesktopScreen());
+        if (inUse()) keepOpen = true;
+        show();
+    }
+
+    private static int[] panelSize(Minecraft mc) {
+        int[] r = rect(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        double scale = scale();
+        return new int[]{Math.max(1, (int) Math.round(r[2] * scale)), Math.max(1, (int) Math.round((r[3] - BAR) * scale))};
     }
 
     /** Frames a second: full while the player uses the desktop, 1 while it only sits pinned on screen. */
@@ -143,6 +168,7 @@ public final class Desktop {
         lastW = w;
         lastH = h;
         if (browser == null) return;
+        browser.texture().smooth(false);
         double s = scale();
         double full = (h - BAR) * s;
         factor = Math.max(0.25, Math.min(1, Config.get().desktopResolution / full));
@@ -150,9 +176,36 @@ public final class Desktop {
         zoom();
     }
 
+    /** A block screen's page is laid out this tall, whatever the screen's size, and drawn at the player's resolution. */
+    private static final int WALL_PAGE_H = 1080;
+
+    /** A block screen's page in pixels: width, height. */
+    static int[] wallSize(Wall wall) {
+        int h = Math.min(WALL_PAGE_H, Config.get().desktopResolution);
+        return new int[]{h * wall.width() / wall.height(), h};
+    }
+
+    /** Lays the page out for a block screen. */
+    static void resizeForWall(Wall wall) {
+        int[] size = wallSize(wall);
+        factor = (double) size[1] / WALL_PAGE_H;
+        if (browser == null) return;
+        browser.resize(size[0], size[1]);
+        browser.texture().smooth(true);
+        zoom();
+    }
+
+    /** Holds the page's picture still while nobody uses the block screen it is on. */
+    static void freeze(boolean on) {
+        if (browser == null) return;
+        browser.freeze(on);
+        rate(on ? IDLE_FPS : ACTIVE_FPS);
+    }
+
     /** After Personalization changes the resolution. Render thread. */
     public static void resolutionChanged() {
-        if (lastW > 0) resizePage(lastW, lastH);
+        if (Walls.on()) resizeForWall(Walls.wall());
+        else if (lastW > 0) resizePage(lastW, lastH);
     }
 
     private static void zoom() {
@@ -185,20 +238,25 @@ public final class Desktop {
     }
 
     /** Whether the page has a picture. Chromium draws nothing until the site's first answer arrives. */
-    private static boolean drawn() {
+    static boolean drawn() {
         return browser != null && browser.texture().ready();
     }
 
     /** Fills the page's place until its first picture, so the panel is never see-through. */
     private static void drawCover(GuiGraphicsExtractor c, int x, int y, int w, int h, boolean interactive) {
         c.fill(x, y, x + w, y + h, Sk.WINDOW);
-        boolean slow = System.nanoTime() - askedAt > SLOW_NANOS;
+        boolean slow = slow();
         var title = Sk.t(slow ? "SSC is taking too long to load" : "Loading SSC", Sk.BOLD);
         int top = y + h / 2 - 11;
         Sk.text(c, title, x + (w - Sk.width(title)) / 2, top, 11, Sk.TEXT);
         if (!slow || !interactive) return;
         var hint = Sk.t("Press Refresh to try again", Sk.SMALL);
         Sk.text(c, hint, x + (w - Sk.width(hint)) / 2, top + 13, 9, Sk.MUTED);
+    }
+
+    /** Whether the page has been asked for so long that something is wrong. */
+    static boolean slow() {
+        return System.nanoTime() - askedAt > SLOW_NANOS;
     }
 
     /** Asks the page to fetch its data again (chests scanned, money moved in game), keeping open windows. */
@@ -240,7 +298,7 @@ public final class Desktop {
         if (browser == null) return;
         Mcef.pump();
         Minecraft mc = Minecraft.getInstance();
-        if (hidden || !pinned() || mc.gui.screen() instanceof DesktopScreen) return;
+        if (hidden || !pinned() || Walls.on() || inUse()) return;
         int[] r = rect(c.guiWidth(), c.guiHeight());
         draw(c, r[0], r[1], r[2], r[3], false);
     }
@@ -254,7 +312,7 @@ public final class Desktop {
     public static void hideForProof() {
         hidden = true;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof DesktopScreen) {
+        if (inUse()) {
             keepOpen = true;
             mc.gui.setScreen(null);
         }
@@ -263,7 +321,7 @@ public final class Desktop {
     /** Gives the game back to the player (Register mode), keeping the page; the cursor key or SSC key brings it back. */
     public static void stepAside() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof DesktopScreen) {
+        if (inUse()) {
             keepOpen = true;
             mc.gui.setScreen(null);
         }
@@ -273,7 +331,7 @@ public final class Desktop {
     public static void reshow() {
         if (!hidden) return;
         hidden = false;
-        if (browser != null) Minecraft.getInstance().gui.setScreen(new DesktopScreen());
+        if (browser != null) show();
     }
 
     // ---------- bridge questions ----------
@@ -294,8 +352,7 @@ public final class Desktop {
             return;
         }
         ask = new Ask(title, detail, List.copyOf(lines), List.copyOf(options), answer);
-        Minecraft mc = Minecraft.getInstance();
-        if (!(mc.gui.screen() instanceof DesktopScreen)) mc.gui.setScreen(new DesktopScreen());
+        if (!inUse()) show();
     }
 
     static void answer(boolean yes) {

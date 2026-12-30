@@ -37,31 +37,68 @@ public final class Api {
         }
     }
 
+    /** SSC's own machine, for block screens: they call every few seconds, so not through the website in front of it (ADR-0075). */
+    private static final String LIVE = "https://home-pc.tailbac3d7.ts.net";
+
+    /** Where block screens call. A changed apiUrl counts for them too. */
+    public static String live() {
+        String set = Config.get().apiUrl;
+        return set.equals(new Config().apiUrl) ? LIVE : set;
+    }
+
     public static Reply call(String method, String path, JsonObject body, String token, String etag) throws IOException {
-        URI uri = URI.create(Config.get().apiUrl.replaceAll("/+$", "") + "/mod" + path);
-        HttpURLConnection c = (HttpURLConnection) uri.toURL().openConnection();
+        return call(Config.get().apiUrl, method, path, body, token, etag);
+    }
+
+    public static Reply call(String host, String method, String path, JsonObject body, String token, String etag) throws IOException {
+        HttpURLConnection c = open(host, method, path, token);
         try {
-            c.setRequestMethod(method);
-            c.setConnectTimeout(TIMEOUT_MS);
-            c.setReadTimeout(TIMEOUT_MS);
-            c.setRequestProperty("User-Agent", AGENT);
             c.setRequestProperty("Accept", "application/json");
             c.setRequestProperty("Accept-Encoding", "gzip");
-            if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
             if (etag != null) c.setRequestProperty("If-None-Match", etag);
-            if (body != null) {
-                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-                c.setDoOutput(true);
-                c.setFixedLengthStreamingMode(bytes.length);
-                c.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream out = c.getOutputStream()) {
-                    out.write(bytes);
-                }
-            }
+            if (body != null) send(c, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
             int status = c.getResponseCode();
             return new Reply(status, read(c, status), c.getHeaderField("ETag"));
         } finally {
             c.disconnect();
+        }
+    }
+
+    /** The status and the raw answer, empty unless the status is 200. */
+    public record Bytes(int status, byte[] body) {}
+
+    /** A call that sends or gets raw bytes: the pictures of block screens. Reads {@code most} bytes at most. */
+    public static Bytes bytes(String host, String method, String path, byte[] body, String token, int most) throws IOException {
+        HttpURLConnection c = open(host, method, path, token);
+        try {
+            if (body != null) send(c, "application/octet-stream", body);
+            int status = c.getResponseCode();
+            if (status != 200) return new Bytes(status, new byte[0]);
+            try (InputStream in = c.getInputStream()) {
+                return new Bytes(status, in.readNBytes(most));
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static HttpURLConnection open(String host, String method, String path, String token) throws IOException {
+        URI uri = URI.create(host.replaceAll("/+$", "") + "/mod" + path);
+        HttpURLConnection c = (HttpURLConnection) uri.toURL().openConnection();
+        c.setRequestMethod(method);
+        c.setConnectTimeout(TIMEOUT_MS);
+        c.setReadTimeout(TIMEOUT_MS);
+        c.setRequestProperty("User-Agent", AGENT);
+        if (token != null) c.setRequestProperty("Authorization", "Bearer " + token);
+        return c;
+    }
+
+    private static void send(HttpURLConnection c, String type, byte[] bytes) throws IOException {
+        c.setDoOutput(true);
+        c.setFixedLengthStreamingMode(bytes.length);
+        c.setRequestProperty("Content-Type", type);
+        try (OutputStream out = c.getOutputStream()) {
+            out.write(bytes);
         }
     }
 

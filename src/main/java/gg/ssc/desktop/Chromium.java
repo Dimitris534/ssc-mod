@@ -39,9 +39,11 @@ public final class Chromium {
         // What third-party apps may do for this player, fresh each time the desktop opens.
         Grants.refresh(null);
         if (Desktop.alive()) {
-            mc.gui.setScreen(new DesktopScreen());
+            Desktop.show();
             return;
         }
+        // For a block screen: if it is closed before the page arrives, nothing opens.
+        boolean forWall = Walls.on();
         String token = Config.get().token(mc.getUser().getProfileId());
         Worker.run(() -> {
             Api.Reply r = null;
@@ -52,12 +54,14 @@ public final class Chromium {
             }
             Api.Reply reply = r;
             Worker.toGame(() -> {
+                if (forWall && !Walls.on()) return;
                 if (reply != null && reply.status() == 401) {
                     // The link was removed on the website: forget it and show the link code, as uploads do.
                     if (!Config.get().dropToken(mc.getUser().getProfileId(), token)) {
                         failed("SSC just renewed your link. Press " + gg.ssc.SscClient.keyName() + " again.");
                         return;
                     }
+                    Walls.drop();
                     Toasts.show("link", Toasts.Kind.WARN, "Link removed", "Link again to open the SSC desktop");
                     mc.gui.setScreen(new Screens.LinkAccount());
                     return;
@@ -80,8 +84,9 @@ public final class Chromium {
 
     /** Says why the desktop didn't open: on its own screen, or in a toast when the player has moved on to another. */
     private static void failed(String why) {
+        Walls.drop();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() == null || mc.gui.screen() instanceof Screens.DesktopStatus || mc.gui.screen() instanceof DesktopScreen)
+        if (mc.gui.screen() == null || mc.gui.screen() instanceof Screens.DesktopStatus || Desktop.inUse())
             mc.gui.setScreen(new Screens.DesktopStatus(why));
         else Toasts.show("desktop", Toasts.Kind.ERR, "The SSC desktop didn't open", why);
     }

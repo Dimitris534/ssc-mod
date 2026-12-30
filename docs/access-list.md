@@ -10,9 +10,11 @@ Every place in the mod's code that can run a command, see chat, touch items or t
 | `sendCommand`                | `capture/BankRun.java`       | 1     | the `/la` or `/pay` command of a Banking button, after you confirm it in the game                        |
 | `sendCommand`                | `desktop/AppCommands.java`   | 2     | a third-party app's command that fits a form SSC staff approved, one at a time or as a list you approved |
 | `ClientReceiveMessageEvents` | `SscClient.java`             | 1     | passes server messages to `ChatGate`, which reads only the answers it waits for                          |
-| `ClientSendMessageEvents`    | `SscClient.java`             | 1     | notices when you run `/shopinfo`                                                                         |
+| `ClientSendMessageEvents`    | `SscClient.java`             | 1     | notices when you run `/shopinfo` or `/iteminfo`                                                          |
 | `getInventory`               | `desktop/AppActions.java`    | 4     | a third-party app reads your items or picks a hotbar slot                                                |
 | `getInventory`               | `desktop/AppEvents.java`     | 1     | tells a third-party app that your items changed                                                          |
+| `getMainHandItem`            | `capture/ItemAsk.java`       | 1     | the item you hold when you run `/iteminfo`                                                               |
+| `getMainHandItem`            | `desktop/Bridge.java`        | 1     | a third-party app reads the item you hold                                                                |
 | `handleContainerInput`       | `desktop/AppActions.java`    | 4     | a third-party app clicks in an open menu or moves a stack                                                |
 | `useItemOn`                  | `desktop/AppActions.java`    | 1     | a third-party app clicks a block within 4.5 blocks                                                       |
 | `gameMode.interact`          | `desktop/AppActions.java`    | 1     | a third-party app clicks a character within 4.5 blocks                                                   |

@@ -56,6 +56,13 @@ public class McefBrowser extends CefBrowserOsr {
     private Rectangle popupRect;
     private boolean popupShown;
 
+    // While true, new paints are dropped and the last picture stays.
+    private boolean frozen;
+
+    // The picture cut into a grid, and which of its tiles were painted since last asked.
+    private int tileColumns = 1, tileRows = 1;
+    private long tilesPainted;
+
     McefBrowser(CefClient client, String url) {
         super(client, url, false, null, settings());
     }
@@ -74,6 +81,36 @@ public class McefBrowser extends CefBrowserOsr {
     public void resize(int width, int height) {
         browser_rect_.setBounds(0, 0, width, height);
         wasResized(width, height);
+    }
+
+    /** Keeps the last picture on the texture whatever the page does; off again, Chromium repaints all of it. Render thread. */
+    public void freeze(boolean on) {
+        if (frozen == on) return;
+        frozen = on;
+        if (!on) invalidate();
+    }
+
+    /** Counts what gets painted in a grid of this many tiles, 64 at most. */
+    public void tiles(int columns, int rows) {
+        if (columns == tileColumns && rows == tileRows) return;
+        tileColumns = columns;
+        tileRows = rows;
+        // Counted in the old grid: all of it, to be safe.
+        tilesPainted = -1;
+    }
+
+    /** The tiles painted since the last call, a bit each, row by row. Render thread. */
+    public long takePainted() {
+        long painted = tilesPainted;
+        tilesPainted = 0;
+        return painted;
+    }
+
+    private void painted(Rectangle r, int width, int height) {
+        int left = Math.max(0, r.x) * tileColumns / width, right = (Math.min(width, r.x + r.width) - 1) * tileColumns / width;
+        int top = Math.max(0, r.y) * tileRows / height, bottom = (Math.min(height, r.y + r.height) - 1) * tileRows / height;
+        for (int row = top; row <= bottom; row++)
+            for (int column = left; column <= right; column++) tilesPainted |= 1L << row * tileColumns + column;
     }
 
     // ---------- painting (render thread: Mcef.pump runs the callbacks) ----------
@@ -100,12 +137,18 @@ public class McefBrowser extends CefBrowserOsr {
     @Override
     public void onPaint(CefBrowser browser, boolean popup, Rectangle[] dirtyRects, ByteBuffer buffer, int width, int height) {
         if (dirtyRects.length == 0) return;
+        // A frozen page still gets its first picture, and one in its new size.
+        if (frozen && texture.ready() && (popup || texture.width() == width && texture.height() == height)) return;
         if (!popup) {
             if (!texture.ready() || texture.width() != width || texture.height() != height) {
                 texture.resize(width, height);
                 texture.write(buffer, width, 0, 0, 0, 0, width, height);
+                tilesPainted = -1;
             } else {
-                for (Rectangle r : dirtyRects) texture.write(buffer, width, r.x, r.y, r.x, r.y, r.width, r.height);
+                for (Rectangle r : dirtyRects) {
+                    texture.write(buffer, width, r.x, r.y, r.x, r.y, r.width, r.height);
+                    painted(r, width, height);
+                }
             }
             if (popupShown && popupPixels != null && popupRect != null)
                 texture.write(popupPixels, popupRect.width, 0, 0, popupRect.x, popupRect.y, popupRect.width, popupRect.height);
@@ -113,6 +156,7 @@ public class McefBrowser extends CefBrowserOsr {
             int bytes = Math.min(buffer.capacity(), popupPixels.capacity());
             MemoryUtil.memCopy(MemoryUtil.memAddress(buffer), MemoryUtil.memAddress(popupPixels), bytes);
             texture.write(popupPixels, popupRect.width, 0, 0, popupRect.x, popupRect.y, popupRect.width, popupRect.height);
+            painted(popupRect, texture.width(), texture.height());
         }
         texture.upload();
     }

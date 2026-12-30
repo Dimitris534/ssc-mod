@@ -1,8 +1,10 @@
 # What the mod sends
 
-The mod's own code sends to one place: the SSC API over HTTPS, at the address in `apiUrl` in `config/ssc.json`. All requests go through [`Api.call`](../src/main/java/gg/ssc/io/Api.java), apart from the update check in [`UpdateCheck`](../src/main/java/gg/ssc/io/UpdateCheck.java). Every request runs on the mod's one background thread, `ssc-io`.
+The mod's own code sends to one place: the SSC API over HTTPS, at the address in `apiUrl` in `config/ssc.json`. All requests go through [`Api`](../src/main/java/gg/ssc/io/Api.java), apart from the update check in [`UpdateCheck`](../src/main/java/gg/ssc/io/UpdateCheck.java). Every request runs on the mod's one background thread, `ssc-io`.
 
 Once linked, each request carries `Authorization: Bearer <token>`, the link token SSC gave the mod. Removing the link on the SSC website stops the uploads at once: the mod gets a 401 and stops. [What it reads](what-it-reads.md#files) says where the token is kept.
+
+Requests about [block screens](#block-screens) go straight to `home-pc.tailbac3d7.ts.net`, the SSC server behind that address, because they repeat every few seconds. If you changed `apiUrl`, they go there instead.
 
 The in-game browser's files come from `home-pc.tailbac3d7.ts.net`, SSC's own server, with no token or player details in the request (see [how it works](how-it-works.md#the-ssc-website-in-game)).
 
@@ -110,6 +112,23 @@ Sent when an owner or manager closes one of their own registered shop chests.
 
 An item ChestShop gives a code, such as `Potion#jKD`, goes under that name when the shop was scanned in the same session.
 
+### `item_look`: how a special item looks
+
+Sent after `chest_slots` for the items with extra data in that chest, and when you run `/iteminfo` with such an item in your hand. The same look is sent once per game session.
+
+```json
+{
+	"id": "…",
+	"kind": "item_look",
+	"raw": "{\"label\":\"Paper\",\"name\":\"Washed Peridot\",\"typed\":false,\"item\":\"Paper#jEM\",\"picture\":{\"w\":16,\"h\":16,\"data\":\"…\"}}",
+	"clientTs": "…"
+}
+```
+
+`name` is the name on the item, and `typed` says whether it looks typed in an anvil. SSC doesn't use typed names, but one is sent when the item also has a picture. `picture` holds the pixels of the item's texture in the server's resource pack. Items that look like any other of their kind, 3D models and pictures over 64 pixels a side have none.
+
+`item` is the code `/iteminfo` printed. From a chest there is none, and the event has the shop sign's `x`, `y`, `z` and `dim` instead.
+
 ## Reading SSC data
 
 These only fetch from SSC. `host` is the address of the server you joined.
@@ -129,6 +148,41 @@ These only fetch from SSC. `host` is the address of the server you joined.
 | `POST /mod/link/replace` | only the link token, to get a new one                     | once, if yours came from a mod older than 0.3.10 |
 | `POST /mod/app-spend`    | the third-party app's address, the command and the amount | an app ran a command that moves money            |
 
+## Block screens
+
+A block screen is the SSC website on the side of a block, which you put up with Sneak and the SSC key. Other players with the mod can see it, so SSC has to know where it is. While your screen is up and another player is within 48 blocks of it, the mod sends `PUT /mod/wall` every 5 seconds:
+
+```json
+{
+	"dim": "overworld",
+	"x": 120,
+	"y": 70,
+	"z": -340,
+	"face": "south",
+	"height": 3,
+	"width": 6,
+	"shared": false,
+	"every": 2000,
+	"near": ["8667ba71-b85a-4004-af54-457a9734eed7"]
+}
+```
+
+`x`, `y` and `z` are the screen's top left block. `every` is how often you chose to update a shared picture, in milliseconds. `near` has the UUIDs of the players your game sees near it, at most 100. SSC tells only those players about your screen, along with your Minecraft name. With nobody near, nothing is sent.
+
+| Request                               | Sends                                                          | When                                                                                                                    |
+| ------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `PUT /mod/wall`                       | the fields above                                               | every 5 seconds while your screen is up and someone is near it                                                          |
+| `PUT /mod/wall/tiles`                 | the parts of the page that changed, as JPEG                    | only after you press Share and while someone near looks at it, as often as you chose                                    |
+| `DELETE /mod/wall`                    | only the link token                                            | your screen closes, or the last player near it leaves                                                                   |
+| `GET /mod/walls`                      | only the link token                                            | every 10 seconds while another player is in view                                                                        |
+| `GET /mod/walls/<id>/tiles?since=<n>` | the screen's id and the number of the picture you already have | while you look at a screen someone shares, as often as its owner chose; every 2 seconds at most for all but the nearest |
+
+The bar at the top of your screen sets how often a shared picture updates (every 5, 2, 1 or 0.5 seconds, 2 at first) and its quality (360, 480 or 720 pixels high, 480 at first).
+
+Until you press Share, others see a cover with the SSC logo and your name. Every new screen starts unshared. A shared picture is the page as you see it, so if Banking is open, your balances are in it.
+
+SSC keeps all of this in memory, never on disk. The picture goes when you stop sharing, and the rest when the screen closes. If your game stops sending, both are gone after 15 seconds.
+
 ## Actions you start
 
 Each of these happens only when you do what the last column says.
@@ -143,4 +197,4 @@ Each of these happens only when you do what the last column says.
 
 `desktop/code` answers with a one-time code. The in-game browser trades it for a sign-in to the SSC website, which the browser forgets when the game closes. From there the website sends what any visit to it sends.
 
-The deposit screenshot is the only image the mod ever takes. It is your game view at that moment, with chat showing the server's deposit reply, at most 1280 pixels wide, as JPEG ([`Proof`](../src/main/java/gg/ssc/capture/Proof.java)). Banking staff use it as proof of the deposit.
+The deposit screenshot is the only picture the mod takes of your game. It is your game view at that moment, with chat showing the server's deposit reply, at most 1280 pixels wide, as JPEG ([`Proof`](../src/main/java/gg/ssc/capture/Proof.java)). Banking staff use it as proof of the deposit.

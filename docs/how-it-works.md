@@ -37,6 +37,10 @@ The line above your hotbar counts how many are done and how many you still have 
 
 When an owner or manager closes one of their own registered shop chests, the mod reads its slots and sends them. SSC uses this to know how full the shop is, leaving out slots that hold other items.
 
+## Special items
+
+ChestShop only calls a profession item something like `Paper#jEM`. The mod tells SSC the item's name and picture when its shop's owner or manager closes the chest. Any linked player can do the same without a shop: hold the item and run `/iteminfo`. SSC shows the name and picture once two players sent the same, or once SSC staff approve them.
+
 ## In-game screens
 
 Press I to open SSC. Until your Minecraft account is linked, it shows the link code. After that it opens the SSC website in game, with Logistics, Banking and Market board. While its browser is still downloading you see a progress bar, and if it can't open you see why.
@@ -57,6 +61,27 @@ The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The f
 | Mac with Intel, macOS 13 or newer         | 148 MB   |
 
 Windows and Linux on ARM have no browser, so SSC can't open in game there. Scanning, outlines and trade history still work. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
+
+## Block screens
+
+Hold Sneak and press the SSC key while you look at the side of a block, and the website appears on it. Only walls work, and each block needs a full side with nothing solid in front.
+
+| You                                          | What happens                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| Right-click a block side next to the screen  | it grows to the next size: 2x2, 3x6, then 6x12 blocks, height first |
+| Right-click the screen, up to 16 blocks away | you get a cursor to use the page                                    |
+| Press Esc                                    | the picture freezes and you play on                                 |
+| Sneak + SSC key next to the screen           | you can make it bigger again                                        |
+| Sneak + SSC key on the screen                | it closes                                                           |
+| SSC key alone                                | the page moves back to its normal panel                             |
+
+It also closes after 2 minutes without use, when you are more than 32 blocks away, and when a block behind it changes. You can have one at a time.
+
+The screen is only drawn. No block changes, and the Minecraft server is not told about it. A right-click on it stops there, so it can't open a chest or place a block.
+
+Other players with the mod who are near see a cover with your name. Press Share in the bar at the top to show them the page live, and Stop sharing to go back to the cover. Two more buttons there set how often the picture updates, from every 5 seconds to twice a second, and its quality. Faster and sharper pictures use more internet, yours and that of everyone watching. The mod remembers what you pick. Other players can't click or type in the page. Your game draws the 8 nearest screens of other players, and only while their owner is in view and the wall is really there.
+
+All screens disappear while the mod takes a deposit's screenshot.
 
 ## What a page can ask the mod for
 

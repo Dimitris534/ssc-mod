@@ -216,8 +216,12 @@ public final class ShopScan {
         mc.gui.setScreen(new ChatScreen("/shopinfo", false));
     }
 
-    /** ClientSendMessageEvents.COMMAND: the player ran /shopinfo, so its reply is a scan of the shop looked at. */
+    /**
+     * ClientSendMessageEvents.COMMAND: the player ran /shopinfo, so its reply is a scan of the
+     * shop looked at. /iteminfo is ItemAsk's.
+     */
     public static void command(String command) {
+        ItemAsk.command(command);
         if (!ShopReply.asks(command) || !Link.linked()) return;
         Level world = Minecraft.getInstance().level;
         BlockPos sign = world == null ? null : shopLookedAt(world, true);

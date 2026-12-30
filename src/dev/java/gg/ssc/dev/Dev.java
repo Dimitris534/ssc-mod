@@ -24,6 +24,8 @@ public final class Dev {
 
     /** Dev runs with SSC_PREVIEW set screenshot every screen and quit (Preview). */
     private static final boolean PREVIEW = System.getenv("SSC_PREVIEW") != null;
+    /** With SSC_WALL_PREVIEW set, a block screen is put through its paces in a world (WallPreview). */
+    private static final boolean WALL_PREVIEW = System.getenv("SSC_WALL_PREVIEW") != null;
 
     public static void init() {
         // /sscdesktop [url]: the in-game desktop's Chromium on any page, no sign-in (ADR-0043).
@@ -44,6 +46,7 @@ public final class Dev {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             Recorder.tick(mc);
             if (PREVIEW) Preview.tick(mc);
+            if (WALL_PREVIEW) gg.ssc.desktop.WallPreview.tick();
         });
     }
 }

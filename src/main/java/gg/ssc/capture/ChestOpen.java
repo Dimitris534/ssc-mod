@@ -16,13 +16,16 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
  * An owner or manager right-clicked one of their registered shop chests. When its
  * screen closes, the mod reads the slots and sends them as chest_slots, so SSC can
  * leave filler (slots holding other items) out of the chest's capacity. Reading on
- * close catches what they changed while it was open. Game thread only.
+ * close catches what they changed while it was open. Its special items tell how they look
+ * too, as item_look (ItemLook). Game thread only.
  */
 public final class ChestOpen {
     private ChestOpen() {}
@@ -66,6 +69,7 @@ public final class ChestOpen {
 
     private static void send(AbstractContainerMenu menu) {
         JsonArray slots = new JsonArray();
+        List<ItemStack> special = new ArrayList<>();
         int size = 0;
         for (Slot slot : menu.slots) {
             if (slot.container instanceof Inventory) continue;
@@ -77,6 +81,7 @@ public final class ChestOpen {
             a.add(st.getCount());
             a.add(st.getMaxStackSize());
             slots.add(a);
+            if (!st.getComponentsPatch().isEmpty()) special.add(st);
         }
         if (size == 0 || size > 54) return;
         JsonObject raw = new JsonObject();
@@ -87,7 +92,9 @@ public final class ChestOpen {
         e.addProperty("y", sign.getY());
         e.addProperty("z", sign.getZ());
         e.addProperty("dim", dim);
+        JsonObject at = e.deepCopy();
         Uploads.send("chest_slots", raw.toString(), e);
+        ItemLook.chest(special, at);
         boolean first = !chest.counted;
         chest.counted = true;
         if (RegisterMode.on() && chest.loc == RegisterMode.locationIndex()) RegisterMode.opened(chest, first);

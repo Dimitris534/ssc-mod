@@ -77,6 +77,11 @@ tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
 }
 
+// No local variable names in the jar: a crash report uses the file and line only.
+compileJava {
+    options.debugOptions.debugLevel = 'source,lines'
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25

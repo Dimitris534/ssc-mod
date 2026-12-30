@@ -23,6 +23,8 @@
  */
 package gg.ssc.mcef;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -35,7 +37,8 @@ public final class McefTexture {
     private static int next;
 
     private final Identifier id = Identifier.fromNamespaceAndPath("ssc-mcef", "browser/" + next++);
-    private DynamicTexture texture;
+    private Picture texture;
+    private boolean smooth;
     private int width;
     private int height;
 
@@ -55,10 +58,28 @@ public final class McefTexture {
         return height;
     }
 
+    /** Blends between pixels, for a picture seen from any distance; off, pixels stay exact, for one drawn flat on the screen. */
+    public void smooth(boolean on) {
+        smooth = on;
+        if (texture != null) texture.smooth(on);
+    }
+
+    /** DynamicTexture picks its own filter and has no setter. */
+    public static final class Picture extends DynamicTexture {
+        public Picture(int w, int h) {
+            super(() -> "ssc-mcef browser", w, h, true);
+        }
+
+        public void smooth(boolean on) {
+            sampler = RenderSystem.getSamplerCache().getClampToEdge(on ? FilterMode.LINEAR : FilterMode.NEAREST);
+        }
+    }
+
     void resize(int w, int h) {
         if (texture != null && w == width && h == height) return;
         close();
-        texture = new DynamicTexture(() -> "ssc-mcef browser", w, h, true);
+        texture = new Picture(w, h);
+        texture.smooth(smooth);
         Minecraft.getInstance().getTextureManager().register(id, texture);
         width = w;
         height = h;
@@ -87,6 +108,15 @@ public final class McefTexture {
                 MemoryUtil.memPutInt(dst + to + col * 4L, v);
             }
         }
+    }
+
+    /** Copies a rectangle out, as ABGR ints. It must lie inside the picture. */
+    public int[] read(int x, int y, int w, int h) {
+        int[] out = new int[w * h];
+        long from = texture.getPixels().getPointer();
+        for (int row = 0; row < h; row++)
+            MemoryUtil.memIntBuffer(from + ((long) (y + row) * width + x) * 4, w).get(out, row * w, w);
+        return out;
     }
 
     void upload() {

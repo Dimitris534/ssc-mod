@@ -10,9 +10,10 @@ Each line names where in the code you can check it. [The access list](access-lis
 - **It never lets SSC's website play for you.** The site can ask for ten things, listed in [the access list](access-list.md#what-a-web-page-can-ask-the-mod-for). It can't run a command of its choosing, read your position or items, or click anything.
 - **It never lets a third-party app act before you say yes in the game.** The question is drawn by the mod, not by a web page. The mod keeps your answer on your computer and asks again if SSC ever says the app may do more than you agreed to ([`Consent`](../src/main/java/gg/ssc/desktop/Consent.java)).
 - **It never clears your history before SSC has it.** `/csn clear` runs only after SSC confirms it booked the walk.
-- **It never touches your items for SSC.** For SSC it reads the slots of your own registered shop chests when you close them. Your inventory is read or moved only for a third-party app you allowed to do that.
-- **It never takes a screenshot** except the proof of a deposit you confirmed.
-- **It never sends SSC your position.** It sends shop sign positions you click, and nothing about where you are standing. A third-party app or another website sees your position only if you allowed it.
+- **It never touches your items for SSC.** For SSC it reads the slots of your own registered shop chests when you close them, and the item in your hand when you run `/iteminfo`. The rest of your inventory is read, and items are moved, only for a third-party app you allowed to do that.
+- **It never takes a screenshot** except the proof of a deposit you confirmed. A block screen you share sends pictures of its web page, and nothing of your game.
+- **It never shows others your block screen's page before you press Share.** They see a cover with your name until then ([`WallShare`](../src/main/java/gg/ssc/desktop/WallShare.java)).
+- **It never sends SSC your position.** It sends the positions of shop signs you click and of a block screen you put up while other players are near it. You are within 32 blocks of that screen, because it closes when you go farther away. A third-party app or another website sees your position only if you allowed it.
 - **It never keeps your link token in the game folder.** See [Files](what-it-reads.md#files).
 - **The mod's own code never talks to any server except SSC's and, while linking, Mojang's.** The in-game browser is a web browser: it also loads the third-party apps you open in it and the pictures SSC's site shows.
 - **It never runs a background thread except `ssc-io`** and, while the in-game browser downloads, `ssc-chromium-download`. The only extra software it loads is that browser.

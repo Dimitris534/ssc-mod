@@ -409,7 +409,7 @@ public final class AppActions {
 
     /** A menu may open over the desktop: keep the page, and bring the desktop back when it closes. */
     static void expectMenu() {
-        if (Minecraft.getInstance().gui.screen() instanceof DesktopScreen) {
+        if (Desktop.inUse()) {
             Desktop.keepOpen = true;
             keepSince = System.currentTimeMillis();
             backAfterMenu = true;
@@ -420,14 +420,14 @@ public final class AppActions {
         if (!backAfterMenu) return;
         backAfterMenu = false;
         keepSince = 0;
-        if (Desktop.alive() && acting == null) Minecraft.getInstance().gui.setScreen(new DesktopScreen());
+        if (Desktop.alive() && acting == null) Desktop.show();
     }
 
     /** Ends a stepped-aside app's turn and shows the desktop again. */
     private static void giveBack(Minecraft mc) {
         if (acting == null) return;
         acting = null;
-        if (Desktop.alive() && !(mc.gui.screen() instanceof DesktopScreen)) mc.gui.setScreen(new DesktopScreen());
+        if (Desktop.alive() && !Desktop.inUse()) Desktop.show();
         AppEvents.fire("desktop.returned", new JsonObject());
     }
 
@@ -450,7 +450,7 @@ public final class AppActions {
         var screen = mc.gui.screen();
         if (acting != null) {
             // A bridge question over the desktop keeps the app's turn.
-            if (screen instanceof DesktopScreen && Desktop.pendingAsk() == null) {
+            if (screen instanceof PageScreen && Desktop.pendingAsk() == null) {
                 acting = null;
                 AppEvents.fire("desktop.returned", new JsonObject());
             } else if (screen instanceof PauseScreen || System.currentTimeMillis() - lastAction > IDLE_MS) {
@@ -460,7 +460,7 @@ public final class AppActions {
         // A menu an app opened from the desktop closed: show the desktop again.
         if (backAfterMenu && lastScreen instanceof AbstractContainerScreen<?> && screen == null) reshowAfterMenu();
         // A command that opened no menu leaves the next close of the desktop as it was.
-        if (keepSince > 0 && System.currentTimeMillis() - keepSince > 3000 && screen instanceof DesktopScreen) {
+        if (keepSince > 0 && System.currentTimeMillis() - keepSince > 3000 && screen instanceof PageScreen) {
             Desktop.keepOpen = false;
             backAfterMenu = false;
             keepSince = 0;

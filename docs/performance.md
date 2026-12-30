@@ -7,7 +7,8 @@ Every release stays inside this budget:
 - no work per tick or frame while nothing SSC is on screen,
 - under 0.1 ms per frame with 200 chest outlines in view,
 - a jar under 300 KB,
-- no FPS change you can measure.
+- no FPS change you can measure,
+- for block screens, one small request every 10 seconds while another player is in view, and more only while you have or watch one.
 
 The mod uses only what Minecraft and Fabric API already ship (Gson, fastutil). No Kotlin, no extra libraries. Network calls use the JDK's blocking `HttpURLConnection` on the `ssc-io` thread, because `java.net.http.HttpClient` starts threads of its own.
 

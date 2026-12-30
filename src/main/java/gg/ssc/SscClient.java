@@ -116,13 +116,21 @@ public final class SscClient implements ClientModInitializer {
         AttackBlockCallback.EVENT.register((player, level, hand, pos, dir) ->
                 Stoneworks.here() ? ShopScan.attack(player, level, hand, pos, dir) : net.minecraft.world.InteractionResult.PASS);
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) ->
-                Stoneworks.here() ? ShopScan.use(player, level, hand, hit) : net.minecraft.world.InteractionResult.PASS);
+                !Stoneworks.here() ? net.minecraft.world.InteractionResult.PASS
+                        // A click on a block screen stops here: FAIL sends the server nothing (ADR-0075).
+                        : gg.ssc.desktop.Walls.takesClick() ? net.minecraft.world.InteractionResult.FAIL : ShopScan.use(player, level, hand, hit));
+        net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, level, hand) ->
+                level.isClientSide() && Stoneworks.here() && gg.ssc.desktop.Walls.takesClick()
+                        ? net.minecraft.world.InteractionResult.FAIL : net.minecraft.world.InteractionResult.PASS);
         LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) Outlines.render(ctx); });
         LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) Waypoint.render(ctx); });
         LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) gg.ssc.world.AppMarks.render(ctx); });
+        LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> { if (Stoneworks.here()) gg.ssc.desktop.Walls.render(ctx); });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             boolean here = Stoneworks.here();
-            while (KEY.consumeClick()) if (here && mc.gui.screen() == null) openDue = true;
+            while (KEY.consumeClick())
+                if (here && mc.gui.screen() == null && !(mc.player != null && mc.player.isShiftKeyDown() && gg.ssc.desktop.Walls.key(mc)))
+                    openDue = true;
             // The vanilla command key shares / and opens chat on the same tick: swap it for the desktop.
             boolean cursor = false;
             while (CURSOR_KEY.consumeClick()) cursor = here;
@@ -142,6 +150,7 @@ public final class SscClient implements ClientModInitializer {
                     && (mc.gui.screen() == null || mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen))
                 gg.ssc.desktop.Chromium.openDesktop();
             gg.ssc.desktop.Desktop.tick(mc);
+            gg.ssc.desktop.Walls.tick(mc);
             gg.ssc.desktop.AppActions.tick(mc);
             gg.ssc.desktop.AppEvents.tick(mc);
             // Screens open on a tick with no other screen up: after /ssc's chat closes,
@@ -149,6 +158,7 @@ public final class SscClient implements ClientModInitializer {
             if (mc.gui.screen() == null && mc.player != null) {
                 if (openDue) {
                     openDue = false;
+                    gg.ssc.desktop.Walls.toPanel();
                     Screens.openSsc();
                 } else if (welcomeDue) {
                     welcomeDue = false;
@@ -182,6 +192,7 @@ public final class SscClient implements ClientModInitializer {
             gg.ssc.io.ItemRegistry.joined();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            gg.ssc.desktop.Walls.left();
             gg.ssc.desktop.Desktop.close();
             gg.ssc.desktop.AppActions.reset();
             gg.ssc.world.AppMarks.clearAll();

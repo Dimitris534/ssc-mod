@@ -160,8 +160,7 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         o.addProperty("id", app.id());
         o.addProperty("origin", origin);
         AppEvents.fire("app.setup", o);
-        Minecraft mc = Minecraft.getInstance();
-        if (Desktop.alive() && !(mc.gui.screen() instanceof DesktopScreen)) mc.gui.setScreen(new DesktopScreen());
+        if (Desktop.alive() && !Desktop.inUse()) Desktop.show();
     }
 
     /** After the grants changed: runs held calls of apps now set up; {@code declined} fails that app's. */

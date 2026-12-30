@@ -3,11 +3,7 @@ package gg.ssc.desktop;
 import com.mojang.blaze3d.platform.InputConstants;
 import gg.ssc.ui.Sk;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 
 /**
  * The cursor layer over the in-game desktop (ADR-0043). The page itself lives
@@ -16,7 +12,7 @@ import net.minecraft.network.chat.Component;
  * and Pin to keep it on screen while playing. Esc leaves: a pinned desktop
  * stays on the HUD, an unpinned one closes.
  */
-public final class DesktopScreen extends Screen {
+public final class DesktopScreen extends PageScreen {
     private static final int GRIP = 8;
     private static final int EDGE = 4;      // how far in from an edge a resize can start
     private static final int SNAP = 6;
@@ -32,15 +28,6 @@ public final class DesktopScreen extends Screen {
     private int sx, sy, sw, sh;
     private int[] beforeFull;
 
-    private int buttonY;
-    // The question's buttons, left edge and width each, as last drawn.
-    private int[] buttonXs = new int[0], buttonWs = new int[0];
-    private static final int BUTTON_W = 60, BUTTON_H = 16;
-
-    DesktopScreen() {
-        super(Component.literal("SSC"));
-    }
-
     @Override
     protected void init() {
         int[] r = Desktop.rect(width, height);
@@ -53,41 +40,17 @@ public final class DesktopScreen extends Screen {
     }
 
     @Override
-    public void added() {
-        super.added();
-        // 26.3 reads keys through SDL, which sends typed characters only while text
-        // input is on; Minecraft turns it on for its own text boxes. The page needs it too.
-        net.minecraft.client.Minecraft.getInstance().textInputManager().startTextInput(this);
-        // What changed in game while the desktop was away (chests scanned, money moved) shows at once.
-        Desktop.refreshPage();
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-
-    @Override
-    public void extractBackground(GuiGraphicsExtractor c, int mouseX, int mouseY, float delta) {
-        // The game stays visible around the panel: no blur, no dimming.
-    }
-
-    @Override
     public void extractRenderState(GuiGraphicsExtractor c, int mx, int my, float delta) {
         Desktop.draw(c, px, py, pw, ph, true);
         int gx = px + pw - GRIP, gy = py + ph - GRIP;
         boolean hot = drag == Drag.RESIZE || inGrip(mx, my);
         c.fill(gx + 4, gy + 6, gx + 7, gy + 7, hot ? Sk.TEXT : Sk.MUTED);
         c.fill(gx + 6, gy + 4, gx + 7, gy + 7, hot ? Sk.TEXT : Sk.MUTED);
-        if (Desktop.pendingAsk() != null) drawAsk(c, mx, my, Desktop.pendingAsk());
+        drawAsk(c, mx, my);
     }
 
     @Override
-    public void removed() {
-        net.minecraft.client.Minecraft.getInstance().textInputManager().stopTextInput(this);
-        Desktop.answer(false);
-        boolean keep = Desktop.keepOpen;
-        Desktop.keepOpen = false;
+    protected void left(boolean keep) {
         if (!keep && !Desktop.pinned()) Desktop.close();
         else Desktop.rate(Desktop.IDLE_FPS);
     }
@@ -160,61 +123,12 @@ public final class DesktopScreen extends Screen {
         return x >= px && x < px + pw && y >= py + BAR && y < py + ph;
     }
 
-    // ---------- bridge questions ----------
-
-    private void drawAsk(GuiGraphicsExtractor c, int mx, int my, Desktop.Ask ask) {
-        c.fill(0, 0, width, height, Sk.DIM);
-        var title = Sk.t(ask.title(), Sk.BOLD);
-        var detail = Sk.t(ask.detail(), Sk.SMALL);
-        int n = ask.options().size();
-        int[] ws = new int[n];
-        int buttons = 0;
-        for (int i = 0; i < n; i++) {
-            ws[i] = Math.max(BUTTON_W, Sk.width(Sk.t(ask.options().get(i), Sk.BOLD)) + 16);
-            buttons += ws[i] + (i > 0 ? 6 : 0);
-        }
-        int w = Math.max(220, Math.max(Sk.width(title), Sk.width(detail)) + 24);
-        for (String line : ask.lines()) w = Math.max(w, Sk.width(Sk.t(line, Sk.SMALL)) + 24);
-        w = Math.min(Math.max(w, buttons + 24), width - 16);
-        int h = 70 + ask.lines().size() * 11;
-        int x = (width - w) / 2;
-        int y = (height - h) / 2;
-        Sk.round(c, 10, x, y, w, h, Sk.WINDOW);
-        Sk.text(c, title, x + 12, y + 10, 11, Sk.TEXT);
-        Sk.text(c, detail, x + 12, y + 24, 9, Sk.MUTED);
-        for (int i = 0; i < ask.lines().size(); i++)
-            Sk.text(c, Sk.t(ask.lines().get(i), Sk.SMALL), x + 12, y + 37 + i * 11, 9, Sk.TEXT);
-        buttonY = y + h - BUTTON_H - 10;
-        buttonXs = new int[n];
-        buttonWs = ws;
-        int bx = x + w - 12;
-        for (int i = n - 1; i >= 0; i--) {
-            bx -= ws[i];
-            buttonXs[i] = bx;
-            button(c, ask.options().get(i), bx, ws[i], mx, my, i == 0 ? Sk.CONFIRM : Sk.RAISED);
-            bx -= 6;
-        }
-    }
-
-    private void button(GuiGraphicsExtractor c, String label, int bx, int bw, int mx, int my, int color) {
-        boolean hot = onButton(mx, my, bx, bw);
-        Sk.round(c, 5, bx, buttonY, bw, BUTTON_H, hot && color == Sk.RAISED ? Sk.HOVER : color);
-        var t = Sk.t(label, Sk.BOLD);
-        Sk.text(c, t, bx + (bw - Sk.width(t)) / 2, buttonY, BUTTON_H, Sk.TEXT);
-    }
-
-    private boolean onButton(double mx, double my, int bx, int bw) {
-        return mx >= bx && mx < bx + bw && my >= buttonY && my < buttonY + BUTTON_H;
-    }
-
     // ---------- input ----------
 
-    private int pageX(double guiX) {
-        return (int) ((guiX - px) * Desktop.pageScale());
-    }
-
-    private int pageY(double guiY) {
-        return (int) ((guiY - py - BAR) * Desktop.pageScale());
+    @Override
+    protected int[] page(double x, double y, boolean anywhere) {
+        if (!anywhere && !inPage(x, y)) return null;
+        return new int[]{(int) ((x - px) * Desktop.pageScale()), (int) ((y - py - BAR) * Desktop.pageScale())};
     }
 
     @Override
@@ -225,20 +139,12 @@ public final class DesktopScreen extends Screen {
             cursorFor(e);
             return;
         }
-        var b = Desktop.browser();
-        if (b != null && inPage(x, y)) b.sendMouseMove(pageX(x), pageY(y));
+        super.mouseMoved(x, y);
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubled) {
-        if (Desktop.pendingAsk() != null) {
-            for (int i = 0; i < buttonXs.length; i++)
-                if (onButton(e.x(), e.y(), buttonXs[i], buttonWs[i])) {
-                    Desktop.answer(i);
-                    break;
-                }
-            return true;
-        }
+        if (Desktop.pendingAsk() != null) return super.mouseClicked(e, doubled);
         // Without this, 26.3 never calls mouseDragged on this screen.
         setDragging(true);
         boolean left = e.button() == InputConstants.MOUSE_BUTTON_LEFT;
@@ -278,9 +184,7 @@ public final class DesktopScreen extends Screen {
             grabY = e.y() - py;
             return true;
         }
-        var b = Desktop.browser();
-        if (b != null && inPage(e.x(), e.y())) b.sendMousePress(pageX(e.x()), pageY(e.y()), e.button());
-        return true;
+        return super.mouseClicked(e, doubled);
     }
 
     @Override
@@ -321,56 +225,18 @@ public final class DesktopScreen extends Screen {
             ph = bottom - top;
             return true;
         }
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendMouseMove(pageX(e.x()), pageY(e.y()));
-        return true;
+        return super.mouseDragged(e, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent e) {
-        setDragging(false);
         if (drag != Drag.NONE) {
             if (drag == Drag.RESIZE) Desktop.resizePage(pw, ph);
+            setDragging(false);
             drag = Drag.NONE;
             Desktop.saveRect(px, py, pw, ph, width, height);
             return true;
         }
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendMouseRelease(pageX(e.x()), pageY(e.y()), e.button());
-        return true;
-    }
-
-    @Override
-    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null && inPage(x, y)) b.sendMouseWheel(pageX(x), pageY(y), vertical, 0);
-        return true;
-    }
-
-    @Override
-    public boolean keyPressed(KeyEvent e) {
-        if (e.key() == InputConstants.KEY_ESCAPE) {
-            // Esc answers no to a question first, and leaves the desktop after.
-            if (Desktop.pendingAsk() != null) Desktop.answer(false);
-            else onClose();
-            return true;
-        }
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyPress(e.key(), e.modifiers());
-        return true;
-    }
-
-    @Override
-    public boolean keyReleased(KeyEvent e) {
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyRelease(e.key(), e.modifiers());
-        return true;
-    }
-
-    @Override
-    public boolean charTyped(CharacterEvent e) {
-        var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyTyped(e.codepoint(), 0);
-        return true;
+        return super.mouseReleased(e);
     }
 }
