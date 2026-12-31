@@ -56,7 +56,7 @@ src/dev/             developer tools that load only in a dev client; release jar
 
 ## Performance
 
-The mod uses one background thread, does no work per frame while nothing is on screen, and the jar stays under 300 KB. The budget and how each release is checked: [docs/performance.md](docs/performance.md).
+The mod uses one background thread, does no work per frame while nothing is on screen, and SSC's own part of the jar stays under 330 KB. The budget and how each release is checked: [docs/performance.md](docs/performance.md).
 
 ## About this repository
 

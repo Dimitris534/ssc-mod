@@ -152,9 +152,7 @@ public final class Tokens {
             throw new IOException("could not protect the saved links: " + e.getClass().getSimpleName());
         }
         Path dir = file.getParent();
-        boolean posix = dir.getFileSystem().supportedFileAttributeViews().contains("posix");
-        if (posix) Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        else Files.createDirectories(dir);
+        make(dir);
         // A temp file is made readable by its owner alone, and the move keeps that.
         Path tmp = Files.createTempFile(dir, "tokens", ".tmp");
         try {
@@ -165,8 +163,15 @@ public final class Tokens {
         }
     }
 
+    /** Makes a folder that only this computer account can open. */
+    public static void make(Path dir) throws IOException {
+        if (dir.getFileSystem().supportedFileAttributeViews().contains("posix"))
+            Files.createDirectories(dir, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        else Files.createDirectories(dir);
+    }
+
     /** The computer account's own data folder, never the game's. */
-    private static Path folder() {
+    public static Path folder() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         Path home = Path.of(System.getProperty("user.home", "."));
         if (os.contains("win")) {

@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
@@ -175,6 +176,8 @@ final class WallShare {
         JsonArray uuids = new JsonArray();
         near.forEach(u -> uuids.add(u.toString()));
         body.add("near", uuids);
+        JsonObject watch = Watch.state();
+        if (watch != null) body.add("watch", watch);
         told = true;
         telling = true;
         int about = screen;
@@ -249,12 +252,14 @@ final class WallShare {
 
     // ---------- the screens of others ----------
 
-    private static final class Other {
+    static final class Other {
         final String id;
         final Wall wall;
         final String owner;
         final UUID ownerId;
         boolean shared;
+        /** The video its owner watches with others, or null. */
+        String video;
         /** How often its owner sends a picture, in milliseconds. */
         int every = USUAL;
         /** Ticks until its picture is asked for again. */
@@ -343,7 +348,8 @@ final class WallShare {
             if (known != null && known.wall.equals(wall)) OTHERS.remove(id);
             else known = new Other(id, wall, o.get("owner").getAsString(), uuid(o.get("ownerUuid").getAsString()));
             known.shared = o.get("shared").getAsBoolean();
-            if (!known.shared) known.drop();
+            known.video = o.has("video") && o.get("video").isJsonPrimitive() ? o.get("video").getAsString() : null;
+            if (!known.shared || known.video != null) known.drop();
             // SSC before this setting doesn't say.
             known.every = o.has("every") ? Math.clamp(o.get("every").getAsInt(), SPEEDS.getLast(), SPEEDS.getFirst()) : USUAL;
             now.put(id, known);
@@ -379,6 +385,19 @@ final class WallShare {
         }
         near.sort(Comparator.comparingDouble(o -> o.wall.distanceSq(eye.x, eye.y, eye.z)));
         nearest = near.subList(0, Math.min(MOST_DRAWN, near.size()));
+    }
+
+    static List<Other> nearest() {
+        return nearest;
+    }
+
+    /** The screen with a video the player looks at, or null. Sneaking, a click stays the game's. */
+    static Other watchable(Minecraft mc) {
+        if (nearest.isEmpty() || mc.player == null || mc.player.isShiftKeyDown()) return null;
+        BlockHitResult hit = Walls.aim(mc);
+        if (hit == null) return null;
+        for (Other o : nearest) if (o.video != null && o.wall.covers(hit.getBlockPos(), hit.getDirection())) return o;
+        return null;
     }
 
     /** In front of the player, who is in front of it. */
@@ -461,7 +480,7 @@ final class WallShare {
         // The nearest one as often as its owner sends, the rest at the usual speed at most.
         boolean first = true;
         for (Other o : nearest) {
-            if (!o.shared || !inView(mc, o.wall)) continue;
+            if (!o.shared || o.video != null || !inView(mc, o.wall)) continue;
             int every = first ? o.every : Math.max(USUAL, o.every);
             first = false;
             if (--o.askIn > 0 || o.asking) continue;
@@ -472,7 +491,10 @@ final class WallShare {
 
     static void render(LevelRenderContext ctx, Vec3 cam) {
         for (Other o : nearest) {
-            if (o.texture != null) WallPaint.picture(ctx, o.wall, cam, o.textureId);
+            Identifier video = Watch.picture(o);
+            if (video != null) WallPaint.picture(ctx, o.wall, cam, video);
+            else if (o.video != null) WallPaint.cover(ctx, o.wall, cam, Watch.cover(o));
+            else if (o.texture != null) WallPaint.picture(ctx, o.wall, cam, o.textureId);
             else WallPaint.cover(ctx, o.wall, cam, o.owner + "'s screen");
         }
     }

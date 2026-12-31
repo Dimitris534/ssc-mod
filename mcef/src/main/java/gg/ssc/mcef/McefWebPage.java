@@ -23,6 +23,7 @@ package gg.ssc.mcef;
 
 import org.cef.CefApp;
 import org.cef.CefClient;
+import org.cef.CefSettings;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
 import org.cef.browser.CefRequestContext;
@@ -40,14 +41,38 @@ import org.cef.handler.CefRequestHandlerAdapter;
 import org.cef.misc.BoolRef;
 import org.cef.network.CefRequest;
 
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * A page for any website, kept apart from the SSC desktop's: its own cookies,
- * in memory only, and a client without a query handler, so no website reaches the
- * game or the player's SSC session. It saves no files and opens no windows.
+ * A page for a website, kept apart from the SSC desktop's: a client without a
+ * query handler, so no website reaches the game. It saves no files and opens no windows.
  */
 public final class McefWebPage extends McefBrowser {
+    /** Where a page may go, and what it remembers. */
+    public enum Site {
+        /** Any website, with cookies of its own in memory only: none sees the player's SSC session. */
+        ANY(null),
+        /**
+         * Discord alone. It shares Chromium's folder with the SSC desktop, the only
+         * storage java-cef keeps on disk, so the player stays signed in.
+         */
+        DISCORD("([a-z0-9-]+\\.)*discord\\.com"),
+        /** YouTube and Google's sign-in and consent pages, kept on disk like Discord. */
+        YOUTUBE("([a-z0-9-]+\\.)*youtube\\.com|(accounts|consent)\\.google\\.(com|[a-z]{2}|com?\\.[a-z]{2})");
+
+        private final Pattern web;
+
+        Site(String hosts) {
+            web = hosts == null ? null : Pattern.compile("(?i)https://(" + hosts + ")(/.*)?");
+        }
+
+        public boolean allows(String url) {
+            return web == null ? allowed(url) : url != null && web.matcher(url).matches();
+        }
+    }
+
     /** Called on the render thread. */
     public interface Listener {
         /** The address, title, history, loading or error changed. */
@@ -58,6 +83,12 @@ public final class McefWebPage extends McefBrowser {
 
         /** A page tried to save a file, which was stopped. */
         void download();
+
+        /** A click asked for a website this page may not go to. */
+        void outside(String url);
+
+        /** The page wrote a line to its console. */
+        default void said(String line) {}
     }
 
     private static final Pattern WEB = Pattern.compile("(?i)https?://[^/\\s].*");
@@ -84,16 +115,18 @@ public final class McefWebPage extends McefBrowser {
               document.addEventListener('submit', here, true);
             })();""";
 
-    private static CefClient client;
+    private static final Map<Site, CefClient> clients = new EnumMap<>(Site.class);
     // Cookies last until the game closes: a new set each time would ask for every site's consent again.
     private static CefRequestContext context;
 
+    private final Site site;
     private final Listener listener;
     private String title = "", error = "";
     private boolean loading = true, back, forward;
 
-    private McefWebPage(CefClient client, String url, Listener listener) {
+    private McefWebPage(CefClient client, Site site, String url, Listener listener) {
         super(client, url);
+        this.site = site;
         this.listener = listener;
     }
 
@@ -102,13 +135,14 @@ public final class McefWebPage extends McefBrowser {
         return url != null && WEB.matcher(url).matches();
     }
 
-    static McefWebPage open(CefApp app, String url, int width, int height, Listener listener) {
-        if (client == null) {
-            client = app.createClient();
-            context = CefRequestContext.createContext(null);
-            handle(client);
-        }
-        McefWebPage page = new McefWebPage(client, url, listener);
+    static McefWebPage open(CefApp app, Site site, String url, int width, int height, Listener listener) {
+        if (context == null) context = CefRequestContext.createContext(null);
+        CefClient client = clients.computeIfAbsent(site, s -> {
+            CefClient c = app.createClient();
+            handle(c);
+            return c;
+        });
+        McefWebPage page = new McefWebPage(client, site, url, listener);
         page.setCloseAllowed();
         page.createImmediately();
         page.resize(width, height);
@@ -116,17 +150,16 @@ public final class McefWebPage extends McefBrowser {
     }
 
     static void dispose() {
-        if (client == null) return;
-        client.dispose();
-        context.dispose();
-        client = null;
+        clients.values().forEach(CefClient::dispose);
+        clients.clear();
+        if (context != null) context.dispose();
         context = null;
     }
 
     /** Not handed to the constructor: java-cef would dispose it with the first page closed. */
     @Override
     public CefRequestContext getRequestContext() {
-        return context;
+        return site == Site.ANY ? context : super.getRequestContext();
     }
 
     public String title() {
@@ -154,9 +187,13 @@ public final class McefWebPage extends McefBrowser {
         client.addRequestHandler(new CefRequestHandlerAdapter() {
             @Override
             public boolean onBeforeBrowse(CefBrowser browser, CefFrame frame, CefRequest request, boolean gesture, boolean redirect) {
-                if (!frame.isMain()) return false;
-                if (!allowed(request.getURL()) && !"about:blank".equals(request.getURL())) return true;
-                if (browser instanceof McefWebPage p) p.error = "";
+                if (!frame.isMain() || !(browser instanceof McefWebPage p)) return false;
+                String url = request.getURL();
+                if (!p.site.allows(url) && !"about:blank".equals(url)) {
+                    if (gesture && allowed(url)) p.listener.outside(url);
+                    return true;
+                }
+                p.error = "";
                 return false;
             }
 
@@ -182,6 +219,12 @@ public final class McefWebPage extends McefBrowser {
                 if (!(browser instanceof McefWebPage p)) return;
                 p.title = title == null ? "" : title;
                 p.listener.changed();
+            }
+
+            @Override
+            public boolean onConsoleMessage(CefBrowser browser, CefSettings.LogSeverity level, String message, String source, int line) {
+                if (browser instanceof McefWebPage p && message != null) p.listener.said(message);
+                return false;
             }
         });
         client.addLoadHandler(new CefLoadHandlerAdapter() {

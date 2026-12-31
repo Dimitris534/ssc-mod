@@ -22,6 +22,27 @@ class WebPageTest {
     }
 
     @Test
+    void discordStaysOnDiscord() {
+        for (String yes : new String[]{"https://discord.com/app", "https://discord.com", "https://ptb.discord.com/login", "HTTPS://Discord.com/channels/@me"})
+            assertTrue(McefWebPage.Site.DISCORD.allows(yes), yes);
+        for (String no : new String[]{null, "", "http://discord.com/app", "https://discord.com.example/", "https://notdiscord.com/", "https://discord.com@a.example/",
+                "https://a.example/discord.com/", "https://a.example/https://discord.com/", "https://discord.com:8443/", "https://discord.gg/x", "javascript:alert(1)"})
+            assertFalse(McefWebPage.Site.DISCORD.allows(no), String.valueOf(no));
+        assertTrue(McefWebPage.Site.ANY.allows("https://a.example"));
+        assertFalse(McefWebPage.Site.ANY.allows("file:///C:/Windows/win.ini"));
+    }
+
+    @Test
+    void watchTogetherStaysOnYouTube() {
+        for (String yes : new String[]{"https://www.youtube.com/", "https://youtube.com/watch?v=x", "https://consent.youtube.com/m?x=1", "https://accounts.google.com/ServiceLogin",
+                "https://accounts.google.gr/x", "https://accounts.google.co.uk/x"})
+            assertTrue(McefWebPage.Site.YOUTUBE.allows(yes), yes);
+        for (String no : new String[]{null, "http://www.youtube.com/", "https://youtube.com.example/", "https://notyoutube.com/", "https://www.google.com/",
+                "https://accounts.google.com.a.example/", "https://accounts.google.example/"})
+            assertFalse(McefWebPage.Site.YOUTUBE.allows(no), String.valueOf(no));
+    }
+
+    @Test
     void itsPlaceFollowsThePagesSize() {
         double[] half = {0.25, 0.1, 0.5, 0.8};
         assertEquals(new Rectangle(250, 50, 500, 400), WebPage.at(half, 1000, 500));

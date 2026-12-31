@@ -169,12 +169,21 @@ A block screen is the SSC website on the side of a block, which you put up with 
 
 `x`, `y` and `z` are the screen's top left block. `every` is how often you chose to update a shared picture, in milliseconds. `near` has the UUIDs of the players your game sees near it, at most 100. SSC tells only those players about your screen, along with your Minecraft name. With nobody near, nothing is sent.
 
+While you play a video in Watch together on it, `watch` is added, and a change goes out at once:
+
+```json
+"watch": { "video": "aqz-KE-bpKQ", "at": 31.9, "playing": true }
+```
+
+`video` is the YouTube video's id and `at` is how many seconds in you are. The players near your screen get these too, whether or not you pressed Share.
+
 | Request                               | Sends                                                          | When                                                                                                                    |
 | ------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `PUT /mod/wall`                       | the fields above                                               | every 5 seconds while your screen is up and someone is near it                                                          |
 | `PUT /mod/wall/tiles`                 | the parts of the page that changed, as JPEG                    | only after you press Share and while someone near looks at it, as often as you chose                                    |
 | `DELETE /mod/wall`                    | only the link token                                            | your screen closes, or the last player near it leaves                                                                   |
 | `GET /mod/walls`                      | only the link token                                            | every 10 seconds while another player is in view                                                                        |
+| `GET /mod/walls/<id>/watch`           | the screen's id                                                | once a second while you watch a video on it with others                                                                 |
 | `GET /mod/walls/<id>/tiles?since=<n>` | the screen's id and the number of the picture you already have | while you look at a screen someone shares, as often as its owner chose; every 2 seconds at most for all but the nearest |
 
 The bar at the top of your screen sets how often a shared picture updates (every 5, 2, 1 or 0.5 seconds, 2 at first) and its quality (360, 480 or 720 pixels high, 480 at first).
@@ -197,6 +206,6 @@ Each of these happens only when you do what the last column says.
 
 `desktop/code` answers with a one-time code. The in-game browser trades it for a sign-in to the SSC website, which the browser forgets when the game closes. From there the website sends what any visit to it sends.
 
-A website you visit in SSC Browser gets what it gets from any browser, such as your IP address. The mod doesn't tell SSC which sites you visit. If you share a block screen with a website on it, the pictures of it go through SSC to the players nearby.
+A website you visit in SSC Browser gets what it gets from any browser, such as your IP address, and so does Discord in the Discord app. The mod doesn't tell SSC which sites you visit or what you do in Discord. If you share a block screen with a website, Discord or YouTube on it, the pictures of it go through SSC to the players nearby. A video in Watch together comes from YouTube, which gets the IP address of everyone who watches it.
 
 The deposit screenshot is the only picture the mod takes of your game. It is your game view at that moment, with chat showing the server's deposit reply, at most 1280 pixels wide, as JPEG ([`Proof`](../src/main/java/gg/ssc/capture/Proof.java)). Banking staff use it as proof of the deposit.

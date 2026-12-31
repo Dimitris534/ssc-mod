@@ -278,6 +278,8 @@ public final class WallPreview {
     static {
         if ("share".equals(System.getenv("SSC_WALL_PREVIEW"))) WallSharePreview.steps();
         else if ("web".equals(System.getenv("SSC_WALL_PREVIEW"))) WebPreview.steps();
+        else if ("discord".equals(System.getenv("SSC_WALL_PREVIEW"))) WebPreview.discord();
+        else if ("watch".equals(System.getenv("SSC_WALL_PREVIEW"))) WatchPreview.steps();
         else own();
         then(5, () -> {
             SscClient.LOG.info("[WALL] done, {} failed", failed);

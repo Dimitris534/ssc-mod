@@ -87,7 +87,7 @@ public final class Desktop {
             int[] size = Walls.on() ? new int[]{wallPage(Walls.wall()).width(), wallPage(Walls.wall()).height()} : panelSize(mc);
             Bridge.newPage();
             router = Mcef.addQueryHandler(new Bridge());
-            Mcef.onPageLoaded(() -> { if (browser != null) WebPage.close(); }, () -> { if (browser != null) zoom(); });
+            Mcef.onPageLoaded(() -> { if (browser != null) WebPage.closeAll(); }, () -> { if (browser != null) zoom(); });
             browser = Mcef.createBrowser(url, size[0], size[1]);
             browser.setFocus(true);
             askedAt = System.nanoTime();
@@ -126,7 +126,7 @@ public final class Desktop {
             router = null;
         }
         if (browser != null) {
-            WebPage.close();
+            WebPage.closeAll();
             browser.close();
             browser = null;
         }
@@ -303,8 +303,8 @@ public final class Desktop {
 
     /** HudElementRegistry: the pinned desktop while the player plays. */
     public static void hud(GuiGraphicsExtractor c, DeltaTracker tick) {
+        if (browser != null || Watch.open()) Mcef.pump();
         if (browser == null) return;
-        Mcef.pump();
         Minecraft mc = Minecraft.getInstance();
         if (hidden || !pinned() || Walls.on() || inUse()) return;
         int[] r = rect(c.guiWidth(), c.guiHeight());
@@ -313,9 +313,8 @@ public final class Desktop {
 
     /** END_CLIENT_TICK: keeps Chromium's work moving while the HUD is hidden (F1). */
     public static void tick(Minecraft mc) {
-        if (browser == null) return;
-        Mcef.pump();
-        WebPage.tick();
+        if (browser != null || Watch.open()) Mcef.pump();
+        if (browser != null) WebPage.tick();
     }
 
     /** Clears the desktop off the screen for a deposit's screenshot, keeping the page. */

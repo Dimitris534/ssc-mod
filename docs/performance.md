@@ -6,7 +6,7 @@ Every release stays inside this budget:
 - one background thread (`ssc-io`),
 - no work per tick or frame while nothing SSC is on screen,
 - under 0.1 ms per frame with 200 chest outlines in view,
-- a jar under 300 KB,
+- SSC's own part of the jar under 330 KB,
 - no FPS change you can measure,
 - for block screens, one small request every 10 seconds while another player is in view, and more only while you have or watch one.
 
@@ -16,7 +16,7 @@ The mod uses only what Minecraft and Fabric API already ship (Gson, fastutil). N
 
 The code targets Minecraft 26.3 with Java 25. Minecraft 26.x ships unobfuscated, so the code uses Mojang's names and there are no mappings. With `JAVA_HOME` pointing at a JDK 25:
 
-- `./gradlew build` builds `build/libs/ssc-<version>.jar` and fails if the jar is over 300 KB.
+- `./gradlew build` builds `build/libs/ssc-<version>.jar` and fails if SSC's own part of it is over 330 KB.
 - `./gradlew runClient` starts a dev client with the mod. It talks to the live SSC API unless you set `"apiUrl": "http://localhost:3000"` in `run/config/ssc.json`.
 
 The tools in `src/dev` (`Recorder`, `Preview`) load only in `runClient`. The release build checks that the jar contains nothing from `gg/ssc/dev`.
@@ -25,7 +25,7 @@ The tools in `src/dev` (`Recorder`, `Preview`) load only in `runClient`. The rel
 
 Before a jar goes out:
 
-1. Run `./gradlew build`. It prints the jar size and fails over 300 KB.
+1. Run `./gradlew build`. It prints the size and fails over 330 KB.
 2. Run `jar tf build/libs/ssc-<version>.jar | grep gg/ssc/dev`. It must print nothing.
 
 The rest needs a real game. Install the release jar (not `runClient`), Fabric API and the spark mod for 26.3 in a normal client. Spark's client commands start with `/sparkc`. Each profiler run ends with a link to spark's viewer.

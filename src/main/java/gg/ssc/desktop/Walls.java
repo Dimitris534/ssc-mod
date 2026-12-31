@@ -145,21 +145,22 @@ public final class Walls {
     public static void left() {
         drop();
         WallShare.left();
+        Watch.leave();
     }
 
     // ---------- right-click ----------
 
     /** Whether a right-click now is for the screen, so the game must not also place a block or open a chest. */
     public static boolean takesClick() {
-        if (wall == null) return false;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !target(mc)) return false;
+        if (mc.level == null || !target(mc) && WallShare.watchable(mc) == null) return false;
         clicked = true;
         return true;
     }
 
     /** Looking at the screen, or elsewhere on its wall while resizing. */
     private static boolean target(Minecraft mc) {
+        if (wall == null) return false;
         BlockHitResult hit = aim(mc);
         if (hit == null || !wall.dim().equals(Chests.dimOf(mc.level))) return false;
         return wall.covers(hit.getBlockPos(), hit.getDirection())
@@ -217,7 +218,7 @@ public final class Walls {
     }
 
     /** The block side looked at, or null. */
-    private static BlockHitResult aim(Minecraft mc) {
+    static BlockHitResult aim(Minecraft mc) {
         if (mc.player == null || mc.level == null) return null;
         HitResult hit = mc.player.pick(REACH, 1f, false);
         return hit instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK ? b : null;
@@ -250,21 +251,24 @@ public final class Walls {
 
     public static void tick(Minecraft mc) {
         WallShare.tick(mc);
-        if (wall == null) {
-            clicked = false;
-            return;
-        }
+        Watch.tick(mc, WallShare.nearest());
         if (mc.player == null || mc.level == null) return;
         boolean down = mc.gui.screen() == null && mc.options.keyUse.isDown();
         boolean pressed = !wasDown && (down || clicked);
         wasDown = down;
         clicked = false;
         // A click on someone standing in front is for them.
-        if (pressed && mc.gui.screen() == null && !(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult) && target(mc)) click(mc);
+        if (pressed && mc.gui.screen() == null && !(mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult)) {
+            if (target(mc)) click(mc);
+            else {
+                WallShare.Other other = WallShare.watchable(mc);
+                if (other != null) Watch.toggle(other);
+            }
+        }
         if (wall == null) return;
 
         // An app or a deposit holding the page counts as using it.
-        if (AppActions.acting() != null || Desktop.hidden() || Desktop.pendingAsk() != null) used();
+        if (Watch.playing() || AppActions.acting() != null || Desktop.hidden() || Desktop.pendingAsk() != null) used();
         if (System.currentTimeMillis() - usedAt > IDLE_MS) {
             close("Nobody used it for 2 minutes");
             return;
@@ -289,11 +293,12 @@ public final class Walls {
         Vec3 cam = mc.gameRenderer.mainCamera().position();
         WallShare.render(ctx, cam);
         if (wall == null || mc.level == null || !wall.dim().equals(Chests.dimOf(mc.level))) return;
-        java.awt.Rectangle site = WebPage.at();
-        if (site != null) {
+        double layer = 0;
+        for (WebPage site : WebPage.shown()) {
             var page = Desktop.browser().texture();
-            var picture = WebPage.picture();
-            WallPaint.under(ctx, wall, cam, picture == null ? null : picture.id(), site, page.width(), page.height());
+            var picture = site.picture();
+            layer += 0.4;
+            WallPaint.under(ctx, wall, cam, picture == null ? null : picture.id(), site.at(), page.width(), page.height(), layer);
         }
         if (Desktop.drawn()) WallPaint.picture(ctx, wall, cam, Desktop.browser().texture().id());
         else WallPaint.cover(ctx, wall, cam, Desktop.alive() && Desktop.slow() ? "Right-click to try again" : "Loading SSC");

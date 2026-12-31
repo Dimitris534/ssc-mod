@@ -62,7 +62,8 @@ Any other website you open in the in-game browser can ask for your name, positio
 
 - `config/ssc.json`: your settings, which apps and sites you allowed, and what each app spent today. It holds nothing secret from 0.3.10 on.
 - `config/ssc/spool.jsonl`: events waiting to be sent. An event leaves the file once SSC confirms it got it.
-- `ssc/chromium`: the in-game browser and its cache.
+- `ssc/chromium`: the in-game browser.
+- `chromium`, in the same folder as `tokens.json` below: what the in-game browser keeps between games, with a folder for each Minecraft profile. It holds your Discord sign-in if you use the Discord app, and your YouTube cookies and sign-in if you use Watch together. Discord stores its sign-in unencrypted, as in any browser, and a program running under your computer account can read all of this, another mod included. It sits outside the game folder, so a modpack or profile you share does not contain it. Before 0.3.13 this was `ssc/chromium/cache`, without those sign-ins in it.
 - `tokens.json`: one link token per linked Minecraft account. A link token signs its holder in to your SSC account, so keep this file to yourself. It sits outside the game folder, so a modpack or profile you share does not contain it ([`Tokens`](../src/main/java/gg/ssc/Tokens.java)).
 
 | System  | Folder of `tokens.json`                                             | Protection                                            |

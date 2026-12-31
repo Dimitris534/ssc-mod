@@ -1,5 +1,6 @@
 package gg.ssc.desktop;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import gg.ssc.mcef.Mcef;
 import gg.ssc.mcef.McefBrowser;
@@ -11,33 +12,64 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 
 import java.awt.Rectangle;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
 
 /**
- * The website in the SSC Browser app (ADR-0078). Websites refuse to load in a
- * frame, so it is a second Chromium page, drawn under the desktop's: the app
- * paints the place for it in one colour, and the website shows through there.
- * Windows and menus over the app then cover the website by themselves. It has
- * no game bridge and none of the player's SSC sign-in. Render thread.
+ * The website in SSC Browser (ADR-0078), Discord (ADR-0079) or Watch together (ADR-0080).
+ * Websites refuse to load in a frame, so each is a Chromium page of its own,
+ * drawn under the desktop's: the app paints the place for it in one colour, and
+ * the website shows through there. Windows and menus over the app then cover
+ * the website by themselves. It has no game bridge. Render thread.
  */
 final class WebPage {
-    private WebPage() {}
+    static final WebPage BROWSER = new WebPage("browser", "SSC Browser", McefWebPage.Site.ANY);
+    static final WebPage DISCORD = new WebPage("discord", "Discord in game", McefWebPage.Site.DISCORD);
+    static final WebPage WATCH = new WebPage("watch", "YouTube in game", McefWebPage.Site.YOUTUBE);
+    private static final List<WebPage> ALL = List.of(BROWSER, DISCORD, WATCH);
 
-    private static McefWebPage page;
+    /** The website the keyboard goes to: the one clicked last, or null. */
+    private static WebPage typing;
+    /** The website a mouse button went down on and is not up yet, or null. */
+    private static WebPage held;
+
+    private final String app, name;
+    private final McefWebPage.Site site;
+    private McefWebPage page;
     /** The address to open once the app has a place for it. */
-    private static String wanted;
+    private String wanted;
     /** The place, in shares of the desktop's page: x, y, width, height. Null while the app is hidden. */
-    private static double[] place;
-    private static int width, height, lastWidth, lastHeight;
-    /** Whether the keyboard is the website's: it was clicked last. */
-    private static boolean typing;
-    /** A mouse button went down on the website and is not up yet. */
-    private static boolean held;
+    private double[] place;
+    /** How high its window is in the pile: a higher one covers a lower one. */
+    private double layer;
+    private int width, height, lastWidth, lastHeight;
+
+    private WebPage(String app, String name, McefWebPage.Site site) {
+        this.app = app;
+        this.name = name;
+        this.site = site;
+    }
+
+    /** The website of an app; SSC Browser's when it doesn't say which. */
+    static WebPage of(String app) {
+        return ALL.stream().filter(p -> p.app.equals(app)).findFirst().orElse(BROWSER);
+    }
+
+    /** The websites that show, the lowest first. */
+    static List<WebPage> shown() {
+        return ALL.stream().filter(p -> p.at() != null).sorted(Comparator.comparingDouble(p -> p.layer)).toList();
+    }
+
+    private static Stream<McefWebPage> pages() {
+        return ALL.stream().map(p -> p.page).filter(java.util.Objects::nonNull);
+    }
 
     // ---------- what the app asks for (Bridge) ----------
 
     /** Goes to a website. False when it is not an address of one. */
-    static boolean open(String url) {
-        if (!McefWebPage.allowed(url)) return false;
+    boolean open(String url) {
+        if (!site.allows(url)) return false;
         if (page != null) page.loadURL(url);
         else {
             wanted = url;
@@ -46,20 +78,25 @@ final class WebPage {
         return true;
     }
 
-    static void place(double x, double y, double w, double h) {
-        boolean shown = w > 0 && h > 0;
-        if (shown == (place == null) && Desktop.browser() != null) Desktop.browser().seeThrough(shown);
+    void place(double x, double y, double w, double h, double layer) {
+        boolean shown = w > 0 && h > 0, change = shown == (place == null);
         place = shown ? new double[]{x, y, w, h} : null;
-        if (!shown) typing = false;
+        this.layer = layer;
+        if (change) seeThrough();
+        if (!shown && typing == this) typing = null;
         make();
     }
 
-    private static void make() {
+    private static void seeThrough() {
+        if (Desktop.browser() != null) Desktop.browser().seeThrough(ALL.stream().anyMatch(p -> p.place != null));
+    }
+
+    private void make() {
         Rectangle at = at();
         if (page != null || wanted == null || at == null) return;
         width = lastWidth = at.width;
         height = lastHeight = at.height;
-        page = Mcef.createWebPage(wanted, width, height, new McefWebPage.Listener() {
+        page = Mcef.createWebPage(site, wanted, width, height, new McefWebPage.Listener() {
             @Override
             public void changed() {
                 tell();
@@ -69,18 +106,32 @@ final class WebPage {
             public void loaded() {
                 // Chromium keeps the zoom by site, so each new one needs it again.
                 if (page != null) Desktop.zoom(page);
+                if (page != null && WebPage.this == WATCH) page.executeJavaScript(Watch.FOLLOW, "", 0);
             }
 
             @Override
             public void download() {
-                Toasts.show("browser", Toasts.Kind.WARN, "SSC Browser can't save files", "Open the site in your own browser");
+                Toasts.show("browser", Toasts.Kind.WARN, name + " can't save files", "Open the site in your own browser");
+            }
+
+            @Override
+            public void outside(String url) {
+                JsonObject to = new JsonObject();
+                to.addProperty("app", app);
+                to.addProperty("url", url);
+                event("ssc-visit", to);
+            }
+
+            @Override
+            public void said(String line) {
+                if (WebPage.this == WATCH) Watch.said(line);
             }
         });
         page.pointed(false);
         wanted = null;
     }
 
-    static void go(String where) {
+    void go(String where) {
         if (page == null) return;
         switch (where) {
             case "back" -> page.goBack();
@@ -90,8 +141,9 @@ final class WebPage {
         }
     }
 
-    static JsonObject state() {
+    JsonObject state() {
         JsonObject o = new JsonObject();
+        o.addProperty("app", app);
         o.addProperty("open", page != null);
         if (page == null) return o;
         o.addProperty("url", page.getURL());
@@ -107,21 +159,29 @@ final class WebPage {
      * Tells the app about the website. Not through {@link AppEvents}: java-cef
      * ends a subscription with its first answer.
      */
-    private static void tell() {
-        McefBrowser desktop = Desktop.browser();
-        if (page == null || desktop == null) return;
-        desktop.executeJavaScript("window.dispatchEvent(new CustomEvent('ssc-browser',{detail:" + state() + "}))", desktop.getURL(), 0);
+    private void tell() {
+        if (page != null) event("ssc-browser", state());
     }
 
-    /** The app closed, or the desktop's page went away or loads again. */
-    static void close() {
+    private static void event(String name, JsonElement detail) {
+        McefBrowser desktop = Desktop.browser();
+        if (desktop != null) desktop.executeJavaScript("window.dispatchEvent(new CustomEvent('" + name + "',{detail:" + detail + "}))", desktop.getURL(), 0);
+    }
+
+    /** The desktop's page went away or loads again. */
+    static void closeAll() {
+        ALL.forEach(WebPage::close);
+    }
+
+    /** The app closed. */
+    void close() {
+        if (this == WATCH) Watch.stop();
         wanted = null;
         place = null;
-        typing = held = false;
-        if (Desktop.browser() != null) {
-            Desktop.browser().seeThrough(false);
-            Desktop.browser().pointed(true);
-        }
+        if (typing == this) typing = null;
+        if (held == this) held = null;
+        seeThrough();
+        if (Desktop.browser() != null) Desktop.browser().pointed(true);
         if (page == null) return;
         McefWebPage closing = page;
         page = null;
@@ -131,7 +191,7 @@ final class WebPage {
     // ---------- its place ----------
 
     /** Its place in the desktop page's pixels, or null while it has none. */
-    static Rectangle at() {
+    Rectangle at() {
         if (place == null || !Desktop.drawn()) return null;
         McefTexture desktop = Desktop.browser().texture();
         return at(place, desktop.width(), desktop.height());
@@ -146,6 +206,10 @@ final class WebPage {
 
     /** END_CLIENT_TICK: takes on a new size once it stays the same for a tick, so dragging an edge doesn't lay the site out again each frame. */
     static void tick() {
+        ALL.forEach(WebPage::fit);
+    }
+
+    private void fit() {
         Rectangle at = page == null ? null : at();
         if (at == null) return;
         if ((at.width != width || at.height != height) && at.width == lastWidth && at.height == lastHeight) {
@@ -159,33 +223,38 @@ final class WebPage {
     }
 
     static void freeze(boolean on) {
-        if (page != null) page.freeze(on);
+        pages().forEach(p -> p.freeze(on));
     }
 
     static void rate(int fps) {
-        if (page != null) page.setWindowlessFrameRate(fps);
+        pages().forEach(p -> p.setWindowlessFrameRate(fps));
     }
 
     static void smooth(boolean on) {
-        if (page != null) page.texture().smooth(on);
+        pages().forEach(p -> p.texture().smooth(on));
     }
 
     static void zoom() {
-        if (page != null) Desktop.zoom(page);
+        pages().forEach(Desktop::zoom);
     }
 
     // ---------- drawing ----------
 
     /** Its picture, or null before the first. */
-    static McefTexture picture() {
+    McefTexture picture() {
         return page != null && page.texture().ready() ? page.texture() : null;
     }
 
-    /** Draws it on the panel, before the desktop's page goes over it. */
+    /** Draws them on the panel, before the desktop's page goes over them. */
     static void draw(GuiGraphicsExtractor c, int x, int y, int w, int h) {
-        Rectangle at = at();
-        if (at == null) return;
+        List<WebPage> shown = shown();
+        if (shown.isEmpty()) return;
         c.fill(x, y, x + w, y + h, Sk.WINDOW);
+        for (WebPage p : shown) p.drawOne(c, x, y, w, h);
+    }
+
+    private void drawOne(GuiGraphicsExtractor c, int x, int y, int w, int h) {
+        Rectangle at = at();
         McefTexture t = picture();
         if (t == null) return;
         McefTexture desktop = Desktop.browser().texture();
@@ -197,8 +266,13 @@ final class WebPage {
         c.pose().popMatrix();
     }
 
-    /** Puts it into a piece of the desktop's picture, where it shows through, for others to see. */
+    /** Puts them into a piece of the desktop's picture, where they show through, for others to see. */
     static void fill(int[] pixels, int x, int y, int w, int h) {
+        // The top one first: the ones under it get only what it leaves clear.
+        for (WebPage p : shown().reversed()) p.fillOne(pixels, x, y, w, h);
+    }
+
+    private void fillOne(int[] pixels, int x, int y, int w, int h) {
         Rectangle at = at();
         McefTexture t = picture();
         Rectangle part = at == null || t == null ? null
@@ -212,8 +286,14 @@ final class WebPage {
             }
     }
 
-    /** The tiles of the desktop's picture it painted in since last asked, a bit each. */
+    /** The tiles of the desktop's picture they painted in since last asked, a bit each. */
     static long takePainted(Tiles.Grid grid) {
+        long out = 0;
+        for (WebPage p : ALL) out |= p.painted(grid);
+        return out;
+    }
+
+    private long painted(Tiles.Grid grid) {
         Rectangle at = at();
         Rectangle r = page == null ? null : page.takeDirty();
         if (r == null || at == null) return 0;
@@ -232,50 +312,59 @@ final class WebPage {
 
     // ---------- input, at a pixel of the desktop's page ----------
 
-    /** Its place when the website is what the player sees there, or null. */
-    private static Rectangle under(int x, int y) {
-        Rectangle at = page == null ? null : at();
-        return at != null && (held || at.contains(x, y) && Desktop.browser().texture().clear(x, y)) ? at : null;
+    /** The website the player sees there, or null when it is the desktop. */
+    private static WebPage under(int x, int y) {
+        if (held != null && held.at() != null) return held;
+        if (Desktop.browser().texture().clear(x, y))
+            for (WebPage p : shown().reversed())
+                if (p.at().contains(x, y)) return p.page == null ? null : p;
+        return null;
     }
 
     static void move(int x, int y) {
         McefBrowser desktop = Desktop.browser();
         // The desktop hears of it too: its own buttons have to stop being hovered.
         desktop.sendMouseMove(x, y);
-        if (page == null) return;
-        Rectangle at = under(x, y);
-        desktop.pointed(at == null);
-        page.pointed(at != null);
-        if (at == null) page.sendMouseMove(-1, -1);
-        else page.sendMouseMove(x - at.x, y - at.y);
+        WebPage under = under(x, y);
+        desktop.pointed(under == null);
+        for (WebPage p : ALL) {
+            if (p.page == null) continue;
+            Rectangle at = p == under ? p.at() : null;
+            p.page.pointed(at != null);
+            if (at == null) p.page.sendMouseMove(-1, -1);
+            else p.page.sendMouseMove(x - at.x, y - at.y);
+        }
     }
 
     static void press(int x, int y, int button) {
-        Rectangle at = under(x, y);
+        WebPage under = under(x, y);
         // The desktop gets the click as well, to bring the app's window forward and shut open menus.
-        if (at == null || button == 1) Desktop.browser().sendMousePress(x, y, button);
-        typing = at != null;
-        if (page != null && at == null) page.setFocus(false);
-        if (at == null) return;
-        held = true;
-        page.sendMousePress(x - at.x, y - at.y, button);
+        if (under == null || button == 1) Desktop.browser().sendMousePress(x, y, button);
+        typing = under;
+        for (WebPage p : ALL) if (p != under && p.page != null) p.page.setFocus(false);
+        if (under == null) return;
+        held = under;
+        Rectangle at = under.at();
+        under.page.sendMousePress(x - at.x, y - at.y, button);
     }
 
     static void release(int x, int y, int button) {
-        Rectangle at = held ? under(x, y) : null;
+        WebPage was = held;
+        held = null;
+        Rectangle at = was == null ? null : was.at();
         if (at == null || button == 1) Desktop.browser().sendMouseRelease(x, y, button);
-        held = false;
-        if (at != null) page.sendMouseRelease(x - at.x, y - at.y, button);
+        if (at != null) was.page.sendMouseRelease(x - at.x, y - at.y, button);
     }
 
     static void wheel(int x, int y, double amount) {
-        Rectangle at = under(x, y);
+        WebPage under = under(x, y);
+        Rectangle at = under == null ? null : under.at();
         if (at == null) Desktop.browser().sendMouseWheel(x, y, amount, 0);
-        else page.sendMouseWheel(x - at.x, y - at.y, amount, 0);
+        else under.page.sendMouseWheel(x - at.x, y - at.y, amount, 0);
     }
 
     /** The page the keyboard goes to. */
     static McefBrowser keys() {
-        return typing && page != null ? page : Desktop.browser();
+        return typing != null && typing.page != null ? typing.page : Desktop.browser();
     }
 }

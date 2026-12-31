@@ -76,6 +76,28 @@ Some things work differently from the browser on your computer:
 
 On a block screen you share, players nearby see the website too.
 
+## Discord
+
+The Discord app opens Discord's own website on the SSC desktop. You sign in on Discord's page, and stay signed in after the game closes and when you update the mod. A new Minecraft profile asks you to sign in again. To end it, log out in Discord.
+
+The app stays on Discord. A link to another site opens in SSC Browser. Like there, the page can't reach the game, files can't be saved or uploaded, and H.264 videos don't play. It can't use your microphone.
+
+On a block screen you share, players nearby see Discord too, your private messages included.
+
+[Files](what-it-reads.md#files) says where the sign-in is kept and who can read it.
+
+## Watch together
+
+Put up a [block screen](#block-screens), open Watch together on it and play a video. The app is YouTube's own website. Players nearby with the mod see "Right-click to watch with" and your name on the screen. When they click, their own game plays the same video at the same time as yours, with sound. They see only the video, not the rest of your screen.
+
+You alone pause, skip and change the video, and whoever watches follows. Someone who watches can stop by right-clicking the screen again, or by walking away.
+
+A viewer's sound follows the Jukebox/Note Blocks slider in Minecraft's sound settings, and gets quieter farther from the screen.
+
+Some videos play for you and not for the others, because their owner allows them on YouTube only. YouTube may show ads, to you and to everyone watching.
+
+The app stays on YouTube and Google's sign-in, and has the same limits as Discord's page. If you sign in to YouTube, the sign-in is [kept like Discord's](what-it-reads.md#files).
+
 ## Block screens
 
 Hold Sneak and press the SSC key while you look at the side of a block, and the website appears on it. Only walls work, and each block needs a full side with nothing solid in front.

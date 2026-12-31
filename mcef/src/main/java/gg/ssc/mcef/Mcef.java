@@ -113,10 +113,10 @@ public final class Mcef {
         return router;
     }
 
-    /** A page for any website, apart from the ones {@link #createBrowser} makes. */
-    public static McefWebPage createWebPage(String url, int width, int height, McefWebPage.Listener listener) {
+    /** A page for a website, apart from the ones {@link #createBrowser} makes. */
+    public static McefWebPage createWebPage(McefWebPage.Site site, String url, int width, int height, McefWebPage.Listener listener) {
         if (client == null) throw new IllegalStateException("Chromium is not started");
-        return McefWebPage.open(app, url, width, height, listener);
+        return McefWebPage.open(app, site, url, width, height, listener);
     }
 
     /** Runs {@code starts} and {@code loaded} as a page starts and finishes loading, on the render thread. Replaces the last ones set. */

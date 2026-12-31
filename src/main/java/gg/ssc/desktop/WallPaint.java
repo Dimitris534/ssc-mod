@@ -30,10 +30,10 @@ final class WallPaint {
     }
 
     /** A website under the page's picture (WebPage), or the window colour before it has one. In pixels of that picture. */
-    static void under(LevelRenderContext ctx, Wall w, Vec3 cam, Identifier texture, java.awt.Rectangle at, int width, int height) {
+    static void under(LevelRenderContext ctx, Wall w, Vec3 cam, Identifier texture, java.awt.Rectangle at, int width, int height, double layer) {
         double x = (double) w.width() / width, y = (double) w.height() / height;
         quad(ctx, w, cam, texture == null ? plain() : texture, at.x * x, at.y * y, (at.x + at.width) * x, (at.y + at.height) * y,
-                0.5, texture == null ? Sk.WINDOW : 0xFFFFFFFF);
+                layer, texture == null ? Sk.WINDOW : 0xFFFFFFFF);
     }
 
     /** The SSC logo over one line of text, on the player's window colour. */

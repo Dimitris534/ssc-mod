@@ -124,7 +124,7 @@ final class WallSharePreview {
         SscClient.LOG.info("[WALL] {}: slowest of 20, reading {} ms, painting {} ms", WallShare.quality().name(), ms[0], ms[1]);
     }
 
-    private static void lookLeft() {
+    static void lookLeft() {
         mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(-10, Y + 5, 8));
     }
 
@@ -150,6 +150,15 @@ final class WallSharePreview {
         mc.level.addEntity(riley);
     }
 
+    /** The wall on the left, for Riley's screen. */
+    static void leftWall() {
+        server(() -> {
+            var level = mc.getSingleplayerServer().overworld();
+            for (int z = 1; z <= 16; z++)
+                for (int y = 0; y <= 10; y++) level.setBlockAndUpdate(new BlockPos(-11, Y + y, z), Blocks.SMOOTH_STONE.defaultBlockState());
+        });
+    }
+
     static void steps() {
         WallPreview.build();
         then(0, () -> {
@@ -157,11 +166,7 @@ final class WallSharePreview {
             Config.get().shareEvery = 2000;
             Config.get().shareHeight = 480;
             Config.get().setToken(mc.getUser().getProfileId(), mc.getUser().getProfileId().toString());
-            server(() -> {
-                var level = mc.getSingleplayerServer().overworld();
-                for (int z = 1; z <= 16; z++)
-                    for (int y = 0; y <= 10; y++) level.setBlockAndUpdate(new BlockPos(-11, Y + y, z), Blocks.SMOOTH_STONE.defaultBlockState());
-            });
+            leftWall();
             addRiley();
         });
         sneakKey("put up", () -> size(1, 1));

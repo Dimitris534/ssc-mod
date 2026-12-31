@@ -71,7 +71,7 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
 
     /**
      * All SSC's own page may ask for: what Banking, Logistics, the taskbar and the
-     * app setup use, and moving the website in SSC Browser. The two that move money ask the player every time. It can't
+     * app setup use, and moving the website in SSC Browser, Discord and Watch together. The two that move money ask the player every time. It can't
      * read the player, run a command, click or touch items.
      */
     static final Set<String> SSC_PAGE = Set.of("bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
@@ -354,19 +354,20 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
 
     /** SSC Browser's address bar and window. SSC's page never gets to see or touch what is on the website. */
     private static void website(String action, JsonObject args, CefQueryCallback callback) {
+        WebPage page = WebPage.of(str(args, "app"));
         switch (action) {
             case "browser.open" -> {
-                if (!WebPage.open(str(args, "url"))) {
+                if (!page.open(str(args, "url"))) {
                     callback.failure(400, "Send the address of a website");
                     return;
                 }
             }
-            case "browser.place" -> WebPage.place(num(args, "x"), num(args, "y"), num(args, "w"), num(args, "h"));
-            case "browser.go" -> WebPage.go(str(args, "to"));
-            case "browser.close" -> WebPage.close();
+            case "browser.place" -> page.place(num(args, "x"), num(args, "y"), num(args, "w"), num(args, "h"), num(args, "z"));
+            case "browser.go" -> page.go(str(args, "to"));
+            case "browser.close" -> page.close();
             default -> {}
         }
-        callback.success(WebPage.state().toString());
+        callback.success(page.state().toString());
     }
 
     private static double num(JsonObject args, String key) {

@@ -36,19 +36,21 @@ final class WebPreview {
     private WebPreview() {}
 
     private static final String SITE = "http://localhost:8788/";
+    /** The website the steps look at. */
+    static WebPage now = WebPage.BROWSER;
     private static String said = "";
     private static int asked;
 
-    private static McefWebPage site() {
-        return WallSharePreview.field(WebPage.class, null, "page");
+    static McefWebPage site() {
+        return WallSharePreview.field(WebPage.class, now, "page");
     }
 
-    private static String url() {
+    static String url() {
         return site() == null || site().getURL() == null ? "" : site().getURL();
     }
 
     /** Runs JavaScript in the website. Its answer comes back through the title. */
-    private static void ask(String what, String js, Consumer<String> then) {
+    static void ask(String what, String js, Consumer<String> then) {
         then(2, () -> {
             said = "";
             asked++;
@@ -68,13 +70,13 @@ final class WebPreview {
     }
 
     /** Clicks an element of the website with the game's own cursor. */
-    private static void clickOn(String what, String element) {
+    static void clickOn(String what, String element) {
         ask("where " + what + " is", middle(element), at -> {
             if (!at.matches("[\\d.]+,[\\d.]+")) {
                 check("found " + what, false);
                 return;
             }
-            Rectangle place = WebPage.at();
+            Rectangle place = now.at();
             click(place.x + Double.parseDouble(at.split(",")[0]), place.y + Double.parseDouble(at.split(",")[1]));
         });
     }
@@ -99,25 +101,25 @@ final class WebPreview {
         screen.mouseReleased(e);
     }
 
-    private static void type(String text) {
+    static void type(String text) {
         for (char c : text.toCharArray()) mc.gui.screen().charTyped(new CharacterEvent(c));
     }
 
-    private static void key(int key) {
+    static void key(int key) {
         mc.gui.screen().keyPressed(new KeyEvent(key, 0, 0));
         // Esc has shut the screen by now.
         if (mc.gui.screen() != null) mc.gui.screen().keyReleased(new KeyEvent(key, 0, 0));
     }
 
     /** Presses a button of the SSC desktop by its name. */
-    private static void button(String name) {
+    static void button(String name) {
         McefBrowser b = Desktop.browser();
         b.executeJavaScript("[...document.querySelectorAll('button')].filter(e=>e.offsetParent&&(e.ariaLabel||e.title||e.innerText).trim()==='" + name + "').pop()?.click()", "", 0);
     }
 
     private static void address(String url) {
         then(2, () -> {
-            Rectangle at = WebPage.at();
+            Rectangle at = now.at();
             click(at.x + at.width / 2.0, at.y - 26 * Desktop.pageScale() / mc.getWindow().getGuiScale());
         });
         then(10, () -> type(url));
@@ -126,15 +128,68 @@ final class WebPreview {
     }
 
     /** Whether the website shows through at its corners and middle. */
-    private static boolean through() {
-        Rectangle r = WebPage.at();
+    static boolean through() {
+        Rectangle r = now.at();
         if (r == null) return false;
         McefTexture t = Desktop.browser().texture();
         return t.clear(r.x + 4, r.y + 4) && t.clear(r.x + r.width / 2, r.y + r.height / 2) && t.clear(r.x + r.width / 2, r.y + r.height - 20);
     }
 
-    private static boolean loaded() {
-        return site() != null && !site().loading() && WebPage.picture() != null;
+    static boolean loaded() {
+        return site() != null && !site().loading() && now.picture() != null;
+    }
+
+    /** SSC_WALL_PREVIEW=discord: the Discord app, signed out. Run it twice: the second time finds what the first one stored. */
+    static void discord() {
+        WallPreview.build();
+        now = WebPage.DISCORD;
+        then(5, () -> KeyMapping.click(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_I)));
+        await(600, "desktop drawn", Desktop::drawn);
+        then(60, () -> button("Discord"));
+        await(600, "Discord loaded", () -> loaded() && url().startsWith("https://discord.com/"));
+        await(100, "Discord shows through", WebPreview::through);
+        then(160, () -> {
+            SscClient.LOG.info("[WALL] at {}, title {}", url(), site().title());
+            shot("discord");
+        });
+        fps("Discord on the panel");
+        ask("Discord's page", "document.body.innerText.replace(/\\s+/g,' ').slice(0,300)", a -> {});
+        ask("stored before", "(()=>{const f=document.body.appendChild(document.createElement('iframe')),s=f.contentWindow.localStorage,"
+                + "was=s.getItem('ssc_check')+' '+/ssc_check=1/.test(document.cookie);s.setItem('ssc_check','1');"
+                + "document.cookie='ssc_check=1;path=/;secure;max-age=864000';f.remove();return was})()", a -> {});
+        ask("game bridge", "(()=>{window.p='pending';window.cefQuery&&cefQuery({request:'{\"action\":\"browser.status\",\"args\":{}}',onSuccess:r=>p='ANSWERED '+r,onFailure:(c,m)=>p='refused '+c});return 'asked'})()", a -> {});
+        ask("game bridge", "window.p", a -> check("Discord gets no answer from the game", !a.startsWith("ANSWERED")));
+        ask("microphone", "(()=>{window.m='pending';navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{s.getTracks().forEach(t=>t.stop());m='ALLOWED'},e=>m=e.name);return 'asked'})()", a -> {});
+        then(40, () -> {});
+        ask("microphone", "window.m", a -> check("the page gets no microphone", !a.equals("ALLOWED") && !a.equals("pending")));
+        // Before any click: Chromium counts one from the last seconds as the player's wish.
+        ask("a site without a click", "location.href='" + SITE + "'", a -> {});
+        then(60, () -> check("stays on Discord", url().startsWith("https://discord.com/") && WebPage.BROWSER.at() == null));
+        clickOn("a text box", "document.querySelector('input[name=email]')");
+        then(6, () -> type("someone"));
+        ask("typed", "document.querySelector('input[name=email]').value", a -> check("Discord takes typing", a.equals("someone")));
+        ask("a link", "(()=>{const a=document.createElement('a');a.id='sscLink';a.target='_blank';a.href='" + SITE + "';a.textContent='link';"
+                + "a.style='position:fixed;left:20px;top:20px;z-index:99999;padding:20px;background:#fff';document.body.append(a);return 'added'})()", a -> {});
+        clickOn("a link to another site", "document.querySelector('#sscLink')");
+        then(2, () -> now = WebPage.BROWSER);
+        await(200, "SSC Browser opens it", () -> loaded() && url().equals(SITE));
+        then(60, () -> check("over Discord", through() && WebPage.shown().size() == 2 && WebPage.shown().getLast() == WebPage.BROWSER));
+        then(2, () -> button("Restore"));
+        then(40, () -> {
+            shot("discord-two");
+            check("both show", WebPage.shown().size() == 2);
+        });
+        clickOn("a text box over Discord", "document.querySelector('#name')");
+        then(6, () -> type("top"));
+        ask("typed", "document.querySelector('#name').value", a -> check("the top website takes typing", a.equals("top")));
+        then(2, () -> button("Close"));
+        then(20, () -> {
+            now = WebPage.DISCORD;
+            check("Discord is still there", site() != null && through());
+        });
+        then(2, () -> button("Close"));
+        then(10, () -> check("closed with its window", site() == null));
+        then(2, () -> mc.gui.setScreen(null));
     }
 
     static void steps() {
@@ -145,7 +200,7 @@ final class WebPreview {
             shot("web-home");
             button("SSC Browser");
         });
-        await(100, "the app has a place", () -> WebPage.at() != null);
+        await(100, "the app has a place", () -> now.at() != null);
         await(400, "Google loaded", () -> loaded() && url().contains("google"));
         await(40, "the website shows through", WebPreview::through);
         then(20, () -> shot("web-google"));
@@ -199,16 +254,16 @@ final class WebPreview {
         clickOn("a link to a file", "document.querySelector('#js')");
         then(20, () -> check("files on this computer stay shut", url().equals(SITE)));
         then(0, () -> {
-            WebPage.open("http://localhost:8787/probe");
+            now.open("http://localhost:8787/probe");
         });
         await(100, "SSC's own address", () -> loaded() && url().endsWith("/probe"));
         ask("game bridge", "window.probe+' '+document.body.innerText", a -> check("not even SSC's address gets an answer or the session", !a.contains("ANSWERED") && !a.contains("secret")));
-        then(0, () -> WebPage.open("https://no-such-site.invalid/"));
+        then(0, () -> now.open("https://no-such-site.invalid/"));
         then(40, () -> {
             SscClient.LOG.info("[WALL] error {}", site().error());
-            check("an error takes the website away", WebPage.at() == null);
+            check("an error takes the website away", now.at() == null);
             shot("web-error");
-            WebPage.open(SITE);
+            now.open(SITE);
         });
         await(100, "back from the error", () -> loaded() && through());
 
@@ -222,12 +277,12 @@ final class WebPreview {
         then(30, () -> check("shows again", through()));
         then(2, () -> button("Restore"));
         then(30, () -> {
-            Rectangle at = WebPage.at();
+            Rectangle at = now.at();
             check("a smaller window: " + at, through() && site().texture().width() == at.width && site().texture().height() == at.height);
             shot("web-window");
         });
         then(2, () -> button("Minimize"));
-        then(10, () -> check("minimized, no website", WebPage.at() == null));
+        then(10, () -> check("minimized, no website", now.at() == null));
         then(2, () -> button("SSC Browser"));
         await(40, "back from the taskbar", WebPreview::through);
         then(2, () -> button("Close"));
@@ -248,7 +303,7 @@ final class WebPreview {
         then(60, () -> button("SSC Browser"));
         await(200, "Google on the wall", () -> loaded() && through());
         then(20, () -> shot("web-wall-google"));
-        then(0, () -> WebPage.open(SITE));
+        then(0, () -> now.open(SITE));
         await(100, "the site on the wall", () -> loaded() && url().equals(SITE));
         clickOn("a text box on the wall", "document.querySelector('#name')");
         then(6, () -> type("wall"));
@@ -258,7 +313,7 @@ final class WebPreview {
         fps("a website on the wall, shared");
         then(2, () -> key(InputConstants.KEY_ESCAPE));
         then(20, () -> {
-            check("stays on the wall", WebPage.at() != null && mc.gui.screen() == null);
+            check("stays on the wall", now.at() != null && mc.gui.screen() == null);
             shot("web-wall-left");
         });
         fps("a website on the wall, left alone");

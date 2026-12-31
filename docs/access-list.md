@@ -26,7 +26,7 @@ Every place in the mod's code that can run a command, see chat, touch items or t
 | `new Thread`                 | `desktop/ChromiumFiles.java` | 1     | `ssc-chromium-download`, while the browser downloads                                                     |
 | `getenv`                     | `Tokens.java`                | 2     | finds your computer account's data folder                                                                |
 
-The in-game browser is separate software in [`mcef/`](../mcef). It opens SSC's website, the third-party apps you open in it, and the websites you visit in SSC Browser.
+The in-game browser is separate software in [`mcef/`](../mcef). It opens SSC's website, the third-party apps you open in it, the websites you visit in SSC Browser, Discord, and YouTube in Watch together.
 
 ## What a web page can ask the mod for
 
@@ -87,6 +87,6 @@ A page is SSC's own website, or a third-party app that SSC staff added. "SSC" sa
 
 Any other website shown inside SSC's website can ask only for `player.get`, `hand.get`, `waypoint.set` and `waypoint.clear`, and each kind only after you allow that site.
 
-SSC's page is also told the address, title and loading state of the website in SSC Browser. Third-party apps are not.
+SSC's page is also told the address, title and loading state of the website in SSC Browser, Discord's page and YouTube's page. Third-party apps are not.
 
-Websites in SSC Browser can ask for nothing. They open in a separate page that the mod gives no way to ask ([`McefWebPage`](../mcef/src/main/java/gg/ssc/mcef/McefWebPage.java)).
+Websites in SSC Browser, Discord and YouTube can ask for nothing. They open in separate pages that the mod gives no way to ask ([`McefWebPage`](../mcef/src/main/java/gg/ssc/mcef/McefWebPage.java)).

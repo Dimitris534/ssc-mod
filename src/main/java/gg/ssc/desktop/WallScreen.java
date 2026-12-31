@@ -31,7 +31,7 @@ public final class WallScreen extends PageScreen {
     @Override
     protected void left(boolean keep) {
         // Going back to the panel, or closed: nothing to hold still.
-        if (Walls.on()) Desktop.freeze(true);
+        if (Walls.on()) Desktop.freeze(!Watch.hosting());
     }
 
     @Override
