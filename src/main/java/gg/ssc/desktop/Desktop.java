@@ -83,7 +83,7 @@ public final class Desktop {
     static void open(String url) {
         Minecraft mc = Minecraft.getInstance();
         if (browser == null) {
-            int[] size = Walls.on() ? wallSize(Walls.wall()) : panelSize(mc);
+            int[] size = Walls.on() ? new int[]{wallPage(Walls.wall()).width(), wallPage(Walls.wall()).height()} : panelSize(mc);
             Bridge.newPage();
             router = Mcef.addQueryHandler(new Bridge());
             Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
@@ -176,21 +176,17 @@ public final class Desktop {
         zoom();
     }
 
-    /** A block screen's page is laid out this tall, whatever the screen's size, and drawn at the player's resolution. */
-    private static final int WALL_PAGE_H = 1080;
-
-    /** A block screen's page in pixels: width, height. */
-    static int[] wallSize(Wall wall) {
-        int h = Math.min(WALL_PAGE_H, Config.get().desktopResolution);
-        return new int[]{h * wall.width() / wall.height(), h};
+    /** A block screen's page, drawn at the player's resolution. */
+    static Wall.Page wallPage(Wall wall) {
+        return wall.page(Config.get().desktopResolution);
     }
 
     /** Lays the page out for a block screen. */
     static void resizeForWall(Wall wall) {
-        int[] size = wallSize(wall);
-        factor = (double) size[1] / WALL_PAGE_H;
+        Wall.Page page = wallPage(wall);
+        factor = page.factor();
         if (browser == null) return;
-        browser.resize(size[0], size[1]);
+        browser.resize(page.width(), page.height());
         browser.texture().smooth(true);
         zoom();
     }

@@ -106,6 +106,18 @@ public final class WallPreview {
         then(50, () -> SscClient.LOG.info("[WALL] fps {}: {}", when, mc.getFps()));
     }
 
+    /** Sneak and right-click on the screen, at a point of it (0 to 1). */
+    static void cut(double u, double v, Runnable after) {
+        then(2, () -> mc.options.keyShift.setDown(true));
+        then(8, () -> {
+            Wall w = Walls.wall();
+            mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(w.x(u * w.width(), 0), w.y(v * w.height()), w.z(u * w.width(), 0)));
+        });
+        rightClick(() -> {});
+        then(1, () -> mc.options.keyShift.setDown(false));
+        then(2, after);
+    }
+
     static void size(int h, int w) {
         check(h + "x" + w, Walls.on() && Walls.wall().height() == h && Walls.wall().width() == w);
     }
@@ -151,13 +163,24 @@ public final class WallPreview {
         });
         then(5, () -> look(1.5, Y + 2.5));
         then(5, () -> shot("preview"));
-        rightClick(() -> size(2, 2));
-        then(40, () -> shot("2x2"));
-        then(2, () -> look(2.5, Y + 2.5));
-        rightClick(() -> size(3, 6));
-        then(40, () -> shot("3x6"));
-        then(2, () -> look(-0.5, Y + 2.5));
-        rightClick(() -> size(6, 12));
+        rightClick(() -> size(1, 2));
+        then(40, () -> shot("1x2"));
+        cut(0.9, 0.5, () -> size(1, 1));
+        then(2, () -> look(0.5, Y + 9.5));
+        rightClick(() -> size(8, 1));
+        then(40, () -> shot("8x1"));
+        then(2, () -> look(9.5, Y + 9.5));
+        rightClick(() -> size(8, 10));
+        then(2, () -> look(-9.5, Y + 0.5));
+        rightClick(() -> size(10, 20));
+        then(40, () -> shot("10x20"));
+        fps("10x20");
+        // Each cut takes from another edge.
+        cut(3.5 / 20, 0.5, () -> size(10, 16));
+        cut(12.5 / 16, 0.5, () -> size(10, 12));
+        cut(0.5, 1.5 / 10, () -> size(8, 12));
+        cut(0.5, 6.5 / 8, () -> size(6, 12));
+        then(2, () -> check("still being resized, not in use", mc.gui.screen() == null));
         then(40, () -> {
             SscClient.LOG.info("[WALL] {}", Walls.wall());
             shot("6x12");

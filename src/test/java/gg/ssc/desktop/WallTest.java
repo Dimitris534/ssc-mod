@@ -8,11 +8,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Block screens: how they grow, what they cover, and where a ray lands on the page. */
+/** Block screens: how they are resized, what they cover, and where a ray lands on the page. */
 class WallTest {
     private static final BlockPos START = new BlockPos(-7, 70, 12);
 
@@ -20,56 +19,75 @@ class WallTest {
         return Wall.one("overworld", START, face);
     }
 
-    private static void contains(Wall big, Wall small, BlockPos clicked) {
-        for (BlockPos b : small.blocks()) assertTrue(big.covers(b, small.face()), "lost " + b);
-        assertTrue(big.covers(clicked, small.face()), "missed the clicked side");
+    private static void is(Wall w, int column, int row, int height, int width, Wall from) {
+        assertEquals(new Wall("overworld", from.block(column, row), from.face(), height, width), w);
     }
 
     @ParameterizedTest
     @EnumSource(value = Direction.class, names = {"NORTH", "SOUTH", "EAST", "WEST"})
-    void growsTowardsTheClickThroughEverySize(Direction face) {
-        for (int towards : new int[]{-1, 1}) {
-            Wall w = one(face);
-            for (int[] size : new int[][]{{2, 2}, {3, 6}, {6, 12}}) {
-                BlockPos clicked = w.block(towards < 0 ? -1 : w.width(), 0);
-                Wall next = w.grown(clicked, face, any -> true);
-                assertNotNull(next);
-                assertEquals(size[0], next.height());
-                assertEquals(size[1], next.width());
-                contains(next, w, clicked);
-                // The far edge stays where it was.
-                int kept = towards < 0 ? w.width() - 1 : 0;
-                int edge = towards < 0 ? next.width() - 1 : 0;
-                BlockPos a = w.block(kept, w.height() - 1), b = next.block(edge, next.height() - 1);
-                assertEquals(a, b, "grew the wrong way");
-                w = next;
-            }
-            assertTrue(w.largest());
-            assertNull(w.grown(w.block(-1, 0), face, any -> true));
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Direction.class, names = {"NORTH", "SOUTH", "EAST", "WEST"})
-    void growsUpAndDown(Direction face) {
+    void stretchesToTheClickedSide(Direction face) {
         Wall w = one(face);
-        Wall up = w.grown(START.above(), face, any -> true);
-        contains(up, w, START.above());
-        assertEquals(START.getY() + 1, up.corner().getY());
-        Wall down = w.grown(START.below(), face, any -> true);
-        contains(down, w, START.below());
-        assertEquals(START.getY(), down.corner().getY());
+        is(w.stretched(w.block(1, 0), face), 0, 0, 1, 2, w);
+        is(w.stretched(w.block(0, -9), face), 0, -9, 10, 1, w);
+        Wall big = w.stretched(w.block(-30, 4), face);
+        is(big, -30, 0, 5, 31, w);
+        // The far edges stay where they were.
+        is(big.stretched(big.block(35, -2), face), 0, -2, 7, 36, big);
+        assertNull(big.stretched(w.block(-3, 2), face), "already on it");
+        assertNull(w.stretched(w.block(1, 0), face.getOpposite()));
+        assertNull(w.stretched(w.block(1, 0).relative(face), face), "another wall");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Direction.class, names = {"NORTH", "SOUTH", "EAST", "WEST"})
+    void cutsFromTheNearestEdge(Direction face) {
+        Wall w = new Wall("overworld", START, face, 10, 20);
+        is(w.cut(new Wall.Spot(3.5 / 20, 0.5, 5)), 4, 0, 10, 16, w);
+        is(w.cut(new Wall.Spot(12.5 / 20, 0.5, 5)), 0, 0, 10, 12, w);
+        is(w.cut(new Wall.Spot(0.5, 0.01, 5)), 0, 1, 9, 20, w);
+        is(w.cut(new Wall.Spot(0.5, 6.5 / 10, 5)), 0, 0, 6, 20, w);
     }
 
     @Test
-    void movesAsideWhenTheFirstSpotIsBlocked() {
-        Wall w = one(Direction.SOUTH);
-        BlockPos clicked = w.block(1, 0);
-        // Nothing above may be covered, so it has to grow down instead of up.
-        Wall next = w.grown(clicked, Direction.SOUTH, x -> !x.covers(START.above(), Direction.SOUTH));
-        contains(next, w, clicked);
-        assertEquals(START, next.corner());
-        assertNull(w.grown(clicked, Direction.SOUTH, x -> false));
+    void cutsDownToOneBlockAndNoFurther() {
+        for (double u = 0; u <= 1; u += 0.1)
+            for (double v = 0; v <= 1; v += 0.1)
+                for (int h = 1; h <= 5; h++)
+                    for (int width = 1; width <= 5; width++) {
+                        Wall w = new Wall("overworld", START, Direction.SOUTH, h, width);
+                        Wall less = w.cut(new Wall.Spot(u, v, 5));
+                        if (h == 1 && width == 1) {
+                            assertNull(less);
+                            continue;
+                        }
+                        assertTrue(Wall.allowed(less.face(), less.height(), less.width()), less.toString());
+                        assertTrue(less.height() * less.width() < h * width);
+                        assertTrue(w.covers(less.corner(), less.face())
+                                && w.covers(less.block(less.width() - 1, less.height() - 1), less.face()));
+                    }
+    }
+
+    @Test
+    void aPageKeepsItsShapeAndABoundedSize() {
+        Wall.Page square = new Wall("overworld", START, Direction.SOUTH, 2, 2).page(1080);
+        assertEquals(new Wall.Page(1080, 1080, 1), square);
+        assertEquals(new Wall.Page(2160, 1080, 1), new Wall("overworld", START, Direction.SOUTH, 6, 12).page(1080));
+        assertEquals(new Wall.Page(960, 480, 480 / 1080.0), new Wall("overworld", START, Direction.SOUTH, 3, 6).page(480));
+        // As narrow as a phone, and taller for it.
+        assertEquals(new Wall.Page(360, 2160, 1), new Wall("overworld", START, Direction.SOUTH, 12, 2).page(1080));
+        for (int h : new int[]{1, 2, 3, 7, 40, Wall.MOST})
+            for (int w : new int[]{1, 2, 3, 7, 40, Wall.MOST})
+                for (int resolution : Desktop.RESOLUTIONS) {
+                    Wall.Page p = new Wall("overworld", START, Direction.SOUTH, h, w).page(resolution);
+                    String what = h + "x" + w + " " + p;
+                    assertTrue(p.width() * p.height() <= 2160 * 1080 * 1.01, what);
+                    assertTrue(Math.max(p.width(), p.height()) <= 4320, what);
+                    // Chromium zooms out to a quarter at most.
+                    assertTrue(p.factor() >= 0.25 && p.factor() <= 1, what);
+                    // Every tile of a shared picture has something to show.
+                    Tiles.Grid grid = Tiles.grid(new Wall("overworld", START, Direction.SOUTH, h, w));
+                    assertTrue(p.width() >= grid.columns() && p.height() >= grid.rows(), what);
+                }
     }
 
     @Test
@@ -81,7 +99,6 @@ class WallTest {
         assertFalse(w.nextTo(START, Direction.EAST));
         assertFalse(w.nextTo(w.block(1, 0), Direction.WEST));
         assertFalse(w.nextTo(w.block(1, 0).relative(Direction.EAST), Direction.EAST));
-        assertNull(w.grown(w.block(2, 0), Direction.EAST, any -> true));
     }
 
     @ParameterizedTest
@@ -114,10 +131,12 @@ class WallTest {
     }
 
     @Test
-    void refusesOtherSizesAndSides() {
-        assertTrue(Wall.allowed(Direction.NORTH, 3, 6));
-        assertFalse(Wall.allowed(Direction.NORTH, 6, 3));
+    void refusesImpossibleSizesAndSides() {
+        assertTrue(Wall.allowed(Direction.NORTH, 6, 3));
+        assertTrue(Wall.allowed(Direction.NORTH, Wall.MOST, Wall.MOST));
         assertFalse(Wall.allowed(Direction.UP, 1, 1));
-        assertFalse(Wall.allowed(Direction.NORTH, 100, 200));
+        assertFalse(Wall.allowed(Direction.NORTH, 0, 1));
+        assertFalse(Wall.allowed(Direction.NORTH, 1, -1));
+        assertFalse(Wall.allowed(Direction.NORTH, Wall.MOST + 1, 1));
     }
 }

@@ -123,7 +123,7 @@ final class WallShare {
         sendIn = 0;
     }
 
-    /** The screen was put up or made bigger: SSC hears at once. */
+    /** The screen was put up or resized: SSC hears at once. */
     static void changed() {
         tellIn = 0;
     }
@@ -206,16 +206,18 @@ final class WallShare {
         var browser = Desktop.browser();
         McefTexture texture = browser.texture();
         String token = token();
-        int columns = Tiles.columns(wall);
-        browser.tiles(columns, Tiles.ROWS);
-        unsent = (unsent | browser.takePainted()) & Tiles.all(columns);
-        // Right after growing, the page still has its old shape.
-        if (unsent == 0 || token == null || texture.width() * Tiles.ROWS != texture.height() * columns) return;
+        Tiles.Grid grid = Tiles.grid(wall);
+        int columns = grid.columns(), rows = grid.rows();
+        browser.tiles(columns, rows);
+        unsent = (unsent | browser.takePainted()) & grid.all();
+        // Right after resizing, the page still has its old shape.
+        Wall.Page page = Desktop.wallPage(wall);
+        if (unsent == 0 || token == null || texture.width() != page.width() || texture.height() != page.height()) return;
         List<Cut> cuts = new ArrayList<>();
-        for (int i = 0; i < columns * Tiles.ROWS; i++) {
+        for (int i = 0; i < grid.count(); i++) {
             if ((unsent >> i & 1) == 0) continue;
             int x = i % columns * texture.width() / columns, right = (i % columns + 1) * texture.width() / columns;
-            int y = i / columns * texture.height() / Tiles.ROWS, bottom = (i / columns + 1) * texture.height() / Tiles.ROWS;
+            int y = i / columns * texture.height() / rows, bottom = (i / columns + 1) * texture.height() / rows;
             cuts.add(new Cut(i, texture.read(x, y, right - x, bottom - y), right - x, bottom - y));
         }
         unsent = 0;
@@ -225,7 +227,7 @@ final class WallShare {
         Worker.run(() -> {
             long left = 0;
             try {
-                ByteBuffer out = Tiles.start(columns, quality);
+                ByteBuffer out = Tiles.start(grid, quality);
                 for (Cut c : cuts) {
                     byte[] jpeg = Tiles.jpeg(Tiles.fit(c.pixels(), c.w(), c.h(), quality.size()), quality);
                     if (!Tiles.add(out, c.at() % columns, c.at() / columns, jpeg)) left |= 1L << c.at();
@@ -371,7 +373,7 @@ final class WallShare {
             if (o.wall.dim().equals(dim) && owner != null
                     && o.wall.distanceSq(owner.getX(), owner.getEyeY(), owner.getZ()) < OWNER * OWNER
                     && o.wall.distanceSq(eye.x, eye.y, eye.z) < NEAR * NEAR
-                    && Walls.free(mc.level, o.wall)) near.add(o);
+                    && Walls.stillFree(mc.level, o.wall)) near.add(o);
         }
         near.sort(Comparator.comparingDouble(o -> o.wall.distanceSq(eye.x, eye.y, eye.z)));
         nearest = near.subList(0, Math.min(MOST_DRAWN, near.size()));
@@ -380,10 +382,12 @@ final class WallShare {
     /** In front of the player, who is in front of it. */
     private static boolean inView(Minecraft mc, Wall w) {
         Vec3 eye = mc.player.getEyePosition(), looks = mc.player.getLookAngle();
-        double x = w.x(w.width() / 2.0, 0) - eye.x, y = w.y(w.height() / 2.0) - eye.y, z = w.z(w.width() / 2.0, 0) - eye.z;
-        if (x * w.face().getStepX() + z * w.face().getStepZ() > 0) return false;
-        // Close by, a wide screen can be in view with its middle behind the player.
-        return x * looks.x + y * looks.y + z * looks.z > 0 || x * x + y * y + z * z < 144;
+        if ((w.x(0, 0) - eye.x) * w.face().getStepX() + (w.z(0, 0) - eye.z) * w.face().getStepZ() > 0) return false;
+        // When any of it is, so is a corner.
+        for (int across : new int[]{0, w.width()})
+            for (int down : new int[]{0, w.height()})
+                if ((w.x(across, 0) - eye.x) * looks.x + (w.y(down) - eye.y) * looks.y + (w.z(across, 0) - eye.z) * looks.z > 0) return true;
+        return false;
     }
 
     private static void fetch(Other o) {
@@ -391,10 +395,10 @@ final class WallShare {
         if (token == null) return;
         o.asking = true;
         String path = "/walls/" + o.id + "/tiles?since=" + o.picture;
-        int columns = Tiles.columns(o.wall);
+        Tiles.Grid grid = Tiles.grid(o.wall);
         Worker.run(() -> {
             Api.Bytes r = ask(() -> Api.bytes(Api.live(), "GET", path, null, token, MOST_ANSWER));
-            Tiles.Picture got = r != null && r.status() == 200 ? Tiles.read(r.body(), columns) : null;
+            Tiles.Picture got = r != null && r.status() == 200 ? Tiles.read(r.body(), grid) : null;
             Worker.toGame(() -> {
                 o.asking = false;
                 if (OTHERS.get(o.id) != o) return;
@@ -409,12 +413,13 @@ final class WallShare {
     }
 
     private static void paint(Other o, Tiles.Picture got) {
-        int size = got.size(), height = size * Tiles.ROWS;
+        Tiles.Grid grid = Tiles.grid(o.wall);
+        int size = got.size(), height = size * grid.rows();
         // Its owner picked another quality.
         if (o.texture != null && o.texture.getPixels().getHeight() != height) o.drop();
         if (o.texture == null) {
             // The first answer, in this quality, has every tile there is.
-            o.texture = new McefTexture.Picture(Tiles.columns(o.wall) * size, height);
+            o.texture = new McefTexture.Picture(grid.columns() * size, height);
             o.texture.smooth(true);
             o.textureId = Identifier.fromNamespaceAndPath("ssc", "wall/" + o.id);
             Minecraft.getInstance().getTextureManager().register(o.textureId, o.texture);

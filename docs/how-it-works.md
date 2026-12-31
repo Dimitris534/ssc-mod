@@ -66,16 +66,19 @@ Windows and Linux on ARM have no browser, so SSC can't open in game there. Scann
 
 Hold Sneak and press the SSC key while you look at the side of a block, and the website appears on it. Only walls work, and each block needs a full side with nothing solid in front.
 
-| You                                          | What happens                                                        |
-| -------------------------------------------- | ------------------------------------------------------------------- |
-| Right-click a block side next to the screen  | it grows to the next size: 2x2, 3x6, then 6x12 blocks, height first |
-| Right-click the screen, up to 16 blocks away | you get a cursor to use the page                                    |
-| Press Esc                                    | the picture freezes and you play on                                 |
-| Sneak + SSC key next to the screen           | you can make it bigger again                                        |
-| Sneak + SSC key on the screen                | it closes                                                           |
-| SSC key alone                                | the page moves back to its normal panel                             |
+| You                                          | What happens                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| Right-click elsewhere on the same wall       | the screen stretches to that block                                 |
+| Sneak + right-click the screen               | it gets smaller: the part from that block to the nearest edge goes |
+| Right-click the screen, up to 16 blocks away | you get a cursor to use the page                                   |
+| Press Esc                                    | the picture freezes and you play on                                |
+| Sneak + SSC key next to the screen           | you can stretch it again                                           |
+| Sneak + SSC key on the screen                | it closes                                                          |
+| SSC key alone                                | the page moves back to its normal panel                            |
 
-It also closes after 2 minutes without use, when you are more than 32 blocks away, and when a block behind it changes. You can have one at a time.
+An outline shows the new size before you click. A screen can be any size up to 512 blocks each way. Walk along the wall to stretch it past the 16 blocks you can reach.
+
+It also closes after 2 minutes without use, when you are more than 32 blocks from its nearest part, and when a block behind it changes. You can have one at a time.
 
 The screen is only drawn. No block changes, and the Minecraft server is not told about it. A right-click on it stops there, so it can't open a chest or place a block.
 

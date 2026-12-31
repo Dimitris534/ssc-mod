@@ -3,19 +3,14 @@ package gg.ssc.desktop;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-import java.util.function.Predicate;
-
 /**
  * Where a block screen sits (ADR-0075): a rectangle of block sides on a wall.
  * {@code corner} is the block behind its top left, as seen by someone facing it.
  * Geometry only, so it can be tested without a game.
  */
 record Wall(String dim, BlockPos corner, Direction face, int height, int width) {
-    /** The sizes a screen grows through, height then width. */
-    private static final int[][] SIZES = {{1, 1}, {2, 2}, {3, 6}, {6, 12}};
+    /** The most blocks a screen can be high or wide: a player's game also checks and draws the screens of others. */
+    static final int MOST = 512;
 
     /** Where on the screen a ray lands, 0 to 1 from the left and from the top, and how far away. */
     record Spot(double u, double v, double distance) {}
@@ -26,9 +21,7 @@ record Wall(String dim, BlockPos corner, Direction face, int height, int width) 
 
     /** Whether this is a size and side a screen can have; for walls that come from elsewhere. */
     static boolean allowed(Direction face, int height, int width) {
-        if (!face.getAxis().isHorizontal()) return false;
-        for (int[] s : SIZES) if (s[0] == height && s[1] == width) return true;
-        return false;
+        return face.getAxis().isHorizontal() && height >= 1 && height <= MOST && width >= 1 && width <= MOST;
     }
 
     /** To the right, for someone facing the wall. */
@@ -38,13 +31,6 @@ record Wall(String dim, BlockPos corner, Direction face, int height, int width) 
 
     BlockPos block(int column, int row) {
         return corner.relative(right(), column).below(row);
-    }
-
-    List<BlockPos> blocks() {
-        List<BlockPos> out = new ArrayList<>(height * width);
-        for (int row = 0; row < height; row++)
-            for (int column = 0; column < width; column++) out.add(block(column, row));
-        return out;
     }
 
     private int column(BlockPos b) {
@@ -71,33 +57,42 @@ record Wall(String dim, BlockPos corner, Direction face, int height, int width) 
         return samePlane(b, side) && !covers(b, side) && c >= -1 && c <= width && r >= -1 && r <= height;
     }
 
-    boolean largest() {
-        return height == SIZES[SIZES.length - 1][0];
+    /** Stretched to take in this side too. Null when the side is on another wall or already covered. */
+    Wall stretched(BlockPos b, Direction side) {
+        if (!samePlane(b, side) || covers(b, side)) return null;
+        int left = Math.min(0, column(b)), top = Math.min(0, row(b));
+        int right = Math.max(width - 1, column(b)), bottom = Math.max(height - 1, row(b));
+        return new Wall(dim, block(left, top), face, bottom - top + 1, right - left + 1);
     }
 
-    /**
-     * The next size up, holding the whole of this screen and the clicked side. It
-     * reaches towards that side, and upwards when the click does not say; if that
-     * spot is not {@code free}, the nearest one that is. Null when none is.
-     */
-    Wall grown(BlockPos clicked, Direction side, Predicate<Wall> free) {
-        if (!nextTo(clicked, side) || largest()) return null;
-        int at = 0;
-        while (SIZES[at][0] != height) at++;
-        int h = SIZES[at + 1][0], w = SIZES[at + 1][1];
-        int c = column(clicked), r = row(clicked);
-        int wantColumn = c < 0 ? width - w : c >= width ? 0 : -(w - width) / 2;
-        int wantRow = r >= height ? 0 : height - h;
-        record Try(int column, int row) {}
-        List<Try> tries = new ArrayList<>();
-        for (int col = Math.max(width, c + 1) - w; col <= Math.min(0, c); col++)
-            for (int row = Math.max(height, r + 1) - h; row <= Math.min(0, r); row++) tries.add(new Try(col, row));
-        tries.sort(Comparator.comparingInt(t -> Math.abs(t.column() - wantColumn) + Math.abs(t.row() - wantRow)));
-        for (Try t : tries) {
-            Wall next = new Wall(dim, block(t.column(), t.row()), face, h, w);
-            if (free.test(next)) return next;
+    /** Without the block at this spot and all between it and the nearest edge. Null when it is one block. */
+    Wall cut(Spot at) {
+        if (height == 1 && width == 1) return null;
+        double sideways = Math.min(at.u(), 1 - at.u()), upright = Math.min(at.v(), 1 - at.v());
+        if (height == 1 || width > 1 && sideways <= upright) {
+            int column = Math.clamp((int) (at.u() * width), 0, width - 1);
+            return at.u() < 0.5 ? new Wall(dim, block(column + 1, 0), face, height, width - column - 1)
+                    : new Wall(dim, corner, face, height, column);
         }
-        return null;
+        int row = Math.clamp((int) (at.v() * height), 0, height - 1);
+        return at.v() < 0.5 ? new Wall(dim, block(0, row + 1), face, height - row - 1, width)
+                : new Wall(dim, corner, face, row, width);
+    }
+
+    /** The screen's page: pixels drawn, and how much smaller that is than its layout. */
+    record Page(int width, int height, double factor) {}
+
+    // A page is laid out 1080 high, taller where it would get narrower than a phone,
+    // and never longer than four of those: a strip then gets a thin page, not a huge one.
+    private static final int PAGE_H = 1080, PAGE_LEAST_W = 360, PAGE_MOST = 4 * PAGE_H;
+    /** The most pixels drawn: those of a page twice as wide as high. Longer ones are less sharp instead. */
+    private static final double PAGE_PIXELS = 2.0 * PAGE_H * PAGE_H;
+
+    Page page(int resolution) {
+        double shape = (double) width / height;
+        double h = Math.min(Math.max(PAGE_H, PAGE_LEAST_W / shape), Math.min(PAGE_MOST, PAGE_MOST / shape));
+        double factor = Math.min(Math.min(1, (double) resolution / PAGE_H), Math.sqrt(PAGE_PIXELS / (h * h * shape)));
+        return new Page((int) Math.max(1, Math.round(h * shape * factor)), (int) Math.max(1, Math.round(h * factor)), factor);
     }
 
     // The front plane's place on its axis, and the left edge's on the other.

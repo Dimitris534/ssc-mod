@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import static gg.ssc.desktop.WallPreview.Y;
 import static gg.ssc.desktop.WallPreview.check;
+import static gg.ssc.desktop.WallPreview.cut;
 import static gg.ssc.desktop.WallPreview.fps;
 import static gg.ssc.desktop.WallPreview.look;
 import static gg.ssc.desktop.WallPreview.mc;
@@ -86,6 +87,10 @@ final class WallSharePreview {
         });
     }
 
+    private static Object first() {
+        return WallSharePreview.<List<?>>field(WallShare.class, null, "nearest").getFirst();
+    }
+
     private static long number() {
         List<?> nearest = field(WallShare.class, null, "nearest");
         return WallSharePreview.<Long>field(nearest.getFirst().getClass(), nearest.getFirst(), "picture");
@@ -96,9 +101,10 @@ final class WallSharePreview {
         var page = Desktop.browser().texture();
         List<?> nearest = field(WallShare.class, null, "nearest");
         Object other = nearest.getFirst();
-        int size = WallShare.quality().size(), columns = Tiles.columns(Walls.wall());
+        int size = WallShare.quality().size();
+        Tiles.Grid grid = Tiles.grid(Walls.wall());
         List<Tiles.Tile> tiles = new ArrayList<>();
-        for (int i = 0; i < columns * Tiles.ROWS; i++) tiles.add(new Tiles.Tile(i % columns, i / columns, new int[size * size]));
+        for (int i = 0; i < grid.count(); i++) tiles.add(new Tiles.Tile(i % grid.columns(), i / grid.columns(), new int[size * size]));
         double[] ms = new double[2];
         try {
             var paint = WallShare.class.getDeclaredMethod("paint", other.getClass(), Tiles.Picture.class);
@@ -155,11 +161,9 @@ final class WallSharePreview {
             mc.level.addEntity(riley);
         });
         sneakKey("put up", () -> size(1, 1));
-        then(20, () -> look(1.5, Y + 2.5));
-        rightClick(() -> size(2, 2));
-        then(2, () -> look(2.5, Y + 2.5));
-        rightClick(() -> size(3, 6));
-        then(2, () -> look(-0.5, Y + 2.5));
+        then(20, () -> look(5.5, Y + 7.5));
+        rightClick(() -> size(6, 6));
+        then(2, () -> look(-5.5, Y + 7.5));
         rightClick(() -> size(6, 12));
         then(20, WallSharePreview::lookLeft);
         then(240, () -> {
@@ -215,7 +219,18 @@ final class WallSharePreview {
         then(230, () -> {
             height(480);
             mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
-            lookLeft();
+        });
+        cut(7.5 / 12, 0.5, () -> size(6, 7));
+        cut(0.5, 5.5 / 6, () -> size(5, 7));
+        then(2, WallSharePreview::lookLeft);
+        then(260, () -> {
+            sees("Riley's screen in another shape", "picture");
+            // Four columns of tiles by three rows.
+            height(480);
+            Wall theirs = WallSharePreview.<Wall>field(first().getClass(), first(), "wall");
+            McefTexture.Picture p = field(first().getClass(), first(), "texture");
+            check("Riley's 5x7 screen: " + theirs + ", " + (p == null ? 0 : p.getPixels().getWidth()) + " wide",
+                    theirs.height() == 5 && theirs.width() == 7 && p != null && p.getPixels().getWidth() == 640);
         });
         then(30, () -> {
             shot("riley-live");

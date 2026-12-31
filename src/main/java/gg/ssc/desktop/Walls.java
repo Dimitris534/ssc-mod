@@ -15,10 +15,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The player's block screen (ADR-0075): the SSC desktop's page on the side of a
- * block. Sneak and the SSC key puts one up, a right-click beside it makes it
- * bigger, a right-click on it gives the page the cursor. Only drawn: no block
- * changes and the Minecraft server hears nothing. Costs nothing while there is
- * no screen. Game thread.
+ * block. Sneak and the SSC key puts one up, a right-click elsewhere on the wall
+ * stretches it to there, one on it gives the page the cursor, and one while
+ * sneaking cuts it smaller. Only drawn: no block changes and the Minecraft server
+ * hears nothing. Costs nothing while there is no screen. Game thread.
  */
 public final class Walls {
     private Walls() {}
@@ -29,15 +29,17 @@ public final class Walls {
     static final double LEAVE = 32;
     /** So does one nobody used for this long. */
     private static final long IDLE_MS = 2 * 60_000;
+    /** Blocks of one wall looked at in a check that repeats; a bigger wall takes turns. */
+    private static final int MOST_CHECKED = 2048;
 
     private static Wall wall;
-    /** Just put up or picked for resizing: a right-click beside it makes it bigger. */
+    /** Just put up or picked for resizing: a right-click elsewhere on its wall makes it bigger. */
     private static boolean sizing;
     private static long usedAt;
     private static int checkIn;
     // Right-click: whether it was down last tick, and whether the game passed one on since.
     private static boolean wasDown, clicked;
-    // The next size where the player is looking, worked out once per side looked at.
+    // How it would stretch to where the player is looking, worked out once per side looked at.
     private static BlockPos aimedAt;
     private static Wall preview;
 
@@ -73,7 +75,7 @@ public final class Walls {
                 close(null);
                 return true;
             }
-            if (wall.nextTo(at, side) && !wall.largest()) {
+            if (wall.nextTo(at, side)) {
                 size();
                 return true;
             }
@@ -96,7 +98,7 @@ public final class Walls {
         sizing = true;
         aimedAt = null;
         used();
-        Toasts.show("wall", "Right-click it to use it", "Or beside it to make it bigger");
+        Toasts.show("wall", "Right-click it to use it", "Wall: bigger, Sneak: smaller");
     }
 
     private static void put(Wall next) {
@@ -156,28 +158,35 @@ public final class Walls {
         return true;
     }
 
-    /** Looking at the screen, or beside it while resizing. */
+    /** Looking at the screen, or elsewhere on its wall while resizing. */
     private static boolean target(Minecraft mc) {
         BlockHitResult hit = aim(mc);
         if (hit == null || !wall.dim().equals(Chests.dimOf(mc.level))) return false;
         return wall.covers(hit.getBlockPos(), hit.getDirection())
-                || sizing && !wall.largest() && wall.nextTo(hit.getBlockPos(), hit.getDirection());
+                || sizing && wall.stretched(hit.getBlockPos(), hit.getDirection()) != null;
     }
 
     private static void click(Minecraft mc) {
         BlockHitResult hit = aim(mc);
         if (hit == null) return;
         if (wall.covers(hit.getBlockPos(), hit.getDirection())) {
-            use(mc);
+            Wall smaller = smaller(mc, hit);
+            if (smaller == null) {
+                use(mc);
+                return;
+            }
+            put(smaller);
+            if (!sizing) size();
             return;
         }
-        Wall next = grown(mc, hit);
+        Wall next = bigger(mc, hit);
         if (next == null) {
-            Toasts.show("wall", Toasts.Kind.WARN, "No room for a bigger screen", "Needs a flat, open wall");
+            Wall wanted = wall.stretched(hit.getBlockPos(), hit.getDirection());
+            boolean room = Wall.allowed(wanted.face(), wanted.height(), wanted.width());
+            Toasts.show("wall", Toasts.Kind.WARN, "No room for a bigger screen", room ? "Needs a flat, open wall" : Wall.MOST + " blocks is the most");
             return;
         }
         put(next);
-        if (next.largest()) sizing = false;
     }
 
     /** Gives the page the cursor. */
@@ -192,8 +201,19 @@ public final class Walls {
         if (Desktop.alive()) mc.gui.setScreen(new WallScreen());
     }
 
-    private static Wall grown(Minecraft mc, BlockHitResult hit) {
-        return wall.grown(hit.getBlockPos(), hit.getDirection(), w -> free(mc.level, w));
+    /** Stretched to the side looked at; null when it has no room for that. */
+    private static Wall bigger(Minecraft mc, BlockHitResult hit) {
+        Wall next = wall.stretched(hit.getBlockPos(), hit.getDirection());
+        return next != null && Wall.allowed(next.face(), next.height(), next.width()) && free(mc.level, next) ? next : null;
+    }
+
+    /** What a sneaking player's click on the screen leaves of it; null when they don't sneak or it is one block. */
+    private static Wall smaller(Minecraft mc, BlockHitResult hit) {
+        if (!mc.player.isShiftKeyDown()) return null;
+        Direction face = wall.face();
+        Vec3 at = hit.getLocation();
+        Wall.Spot spot = wall.hit(at.x + face.getStepX(), at.y, at.z + face.getStepZ(), -face.getStepX(), 0, -face.getStepZ());
+        return spot == null ? null : wall.cut(spot);
     }
 
     /** The block side looked at, or null. */
@@ -204,10 +224,22 @@ public final class Walls {
     }
 
     /** Every block has a full side to sit on, and nothing solid right in front of it. */
-    static boolean free(Level level, Wall w) {
+    private static boolean free(Level level, Wall w) {
+        return free(level, w, 0, 1);
+    }
+
+    /** The same for a check once a second: a big wall is gone through over several of them. */
+    static boolean stillFree(Level level, Wall w) {
+        int step = 1 + (w.height() * w.width() - 1) / MOST_CHECKED;
+        return free(level, w, (int) (System.currentTimeMillis() / 1000 % step), step);
+    }
+
+    private static boolean free(Level level, Wall w, int first, int step) {
         Direction face = w.face();
-        for (BlockPos b : w.blocks()) {
-            BlockPos front = b.relative(face);
+        for (int i = first; i < w.height() * w.width(); i += step) {
+            BlockPos b = w.block(i % w.width(), i / w.width()), front = b.relative(face);
+            // The far end of a big screen can be out of view: nothing to see there, and no sign it changed.
+            if (!level.hasChunk(b.getX() >> 4, b.getZ() >> 4)) continue;
             if (!level.getBlockState(b).isFaceSturdy(level, b, face)) return false;
             if (level.getBlockState(front).isFaceSturdy(level, front, face.getOpposite())) return false;
         }
@@ -244,7 +276,7 @@ public final class Walls {
         if (++checkIn < 20) return;
         checkIn = 0;
         if (wall.distanceSq(mc.player.getX(), mc.player.getEyeY(), mc.player.getZ()) > LEAVE * LEAVE) close("You moved too far away");
-        else if (!free(mc.level, wall)) close("The wall behind it changed");
+        else if (!stillFree(mc.level, wall)) close("The wall behind it changed");
     }
 
     // ---------- drawing ----------
@@ -259,12 +291,18 @@ public final class Walls {
         if (wall == null || mc.level == null || !wall.dim().equals(Chests.dimOf(mc.level))) return;
         if (Desktop.drawn()) WallPaint.picture(ctx, wall, cam, Desktop.browser().texture().id());
         else WallPaint.cover(ctx, wall, cam, Desktop.alive() && Desktop.slow() ? "Right-click to try again" : "Loading SSC");
-        if (!sizing || mc.gui.screen() != null) return;
+        if (mc.player == null || mc.gui.screen() != null || !sizing && !mc.player.isShiftKeyDown()) return;
         BlockHitResult hit = aim(mc);
-        if (hit == null || !wall.nextTo(hit.getBlockPos(), hit.getDirection())) return;
+        if (hit == null) return;
+        if (wall.covers(hit.getBlockPos(), hit.getDirection())) {
+            Wall smaller = smaller(mc, hit);
+            if (smaller != null) WallPaint.outline(ctx, smaller, cam, Sk.ACCENT);
+            return;
+        }
+        if (!sizing || wall.stretched(hit.getBlockPos(), hit.getDirection()) == null) return;
         if (!hit.getBlockPos().equals(aimedAt)) {
             aimedAt = hit.getBlockPos().immutable();
-            preview = grown(mc, hit);
+            preview = bigger(mc, hit);
         }
         if (preview != null) WallPaint.outline(ctx, preview, cam, Sk.ACCENT);
     }

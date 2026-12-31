@@ -32,17 +32,18 @@ final class WallPaint {
     /** The SSC logo over one line of text, on the player's window colour. */
     static void cover(LevelRenderContext ctx, Wall w, Vec3 cam, String line) {
         quad(ctx, w, cam, plain(), 0, 0, w.width(), w.height(), 1, Sk.WINDOW);
-        double size = w.height() * 0.3;
-        double midX = w.width() / 2.0, midY = w.height() * 0.42;
+        // By the shorter side, so it fits a strip as well as a square.
+        double unit = Math.min(w.height(), w.width()), size = unit * 0.3;
+        double midX = w.width() / 2.0, midY = w.height() / 2.0 - unit * 0.08;
         quad(ctx, w, cam, LOGO, midX - size / 2, midY - size / 2, midX + size / 2, midY + size / 2, 2, 0xFFFFFFFF);
 
         Component text = Sk.t(line, Sk.BOLD);
         int pixels = Sk.width(text);
-        // A twelfth of the screen high, or smaller so a long name fits.
-        float scale = (float) Math.min(w.height() / 12.0 / 9, w.width() * 0.9 / pixels);
+        // A twelfth of that side high, or smaller so a long name fits.
+        float scale = (float) Math.min(unit / 12.0 / 9, w.width() * 0.9 / pixels);
         PoseStack pose = ctx.poseStack();
         pose.pushPose();
-        double out = 2 * LAYER, down = w.height() * 0.68;
+        double out = 2 * LAYER, down = w.height() / 2.0 + unit * 0.18;
         pose.translate(w.x(midX, out) - cam.x, w.y(down) - cam.y, w.z(midX, out) - cam.z);
         pose.mulPose(new Matrix4f().rotationY((float) Math.toRadians(-w.face().toYRot())));
         pose.scale(scale, -scale, scale);

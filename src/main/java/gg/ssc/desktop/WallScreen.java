@@ -107,7 +107,7 @@ public final class WallScreen extends PageScreen {
         if (at == null) return null;
         boolean off = at.u() < 0 || at.u() >= 1 || at.v() < 0 || at.v() >= 1;
         if (off && !anywhere) return null;
-        int[] size = Desktop.wallSize(w);
-        return new int[]{(int) (Math.clamp(at.u(), 0, 1) * (size[0] - 1)), (int) (Math.clamp(at.v(), 0, 1) * (size[1] - 1))};
+        Wall.Page page = Desktop.wallPage(w);
+        return new int[]{(int) (Math.clamp(at.u(), 0, 1) * (page.width() - 1)), (int) (Math.clamp(at.v(), 0, 1) * (page.height() - 1))};
     }
 }
