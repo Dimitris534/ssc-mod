@@ -120,7 +120,7 @@ abstract class PageScreen extends Screen {
         used();
         var b = Desktop.browser();
         int[] at = page(x, y, false);
-        if (b != null && at != null) b.sendMouseMove(at[0], at[1]);
+        if (b != null && at != null) WebPage.move(at[0], at[1]);
     }
 
     @Override
@@ -138,7 +138,7 @@ abstract class PageScreen extends Screen {
         setDragging(true);
         var b = Desktop.browser();
         int[] at = page(e.x(), e.y(), false);
-        if (b != null && at != null) b.sendMousePress(at[0], at[1], e.button());
+        if (b != null && at != null) WebPage.press(at[0], at[1], e.button());
         return true;
     }
 
@@ -147,7 +147,7 @@ abstract class PageScreen extends Screen {
         used();
         var b = Desktop.browser();
         int[] at = page(e.x(), e.y(), true);
-        if (Desktop.pendingAsk() == null && b != null && at != null) b.sendMouseMove(at[0], at[1]);
+        if (Desktop.pendingAsk() == null && b != null && at != null) WebPage.move(at[0], at[1]);
         return true;
     }
 
@@ -156,7 +156,7 @@ abstract class PageScreen extends Screen {
         setDragging(false);
         var b = Desktop.browser();
         int[] at = page(e.x(), e.y(), true);
-        if (Desktop.pendingAsk() == null && b != null && at != null) b.sendMouseRelease(at[0], at[1], e.button());
+        if (Desktop.pendingAsk() == null && b != null && at != null) WebPage.release(at[0], at[1], e.button());
         return true;
     }
 
@@ -165,7 +165,7 @@ abstract class PageScreen extends Screen {
         used();
         var b = Desktop.browser();
         int[] at = page(x, y, false);
-        if (Desktop.pendingAsk() == null && b != null && at != null) b.sendMouseWheel(at[0], at[1], vertical, 0);
+        if (Desktop.pendingAsk() == null && b != null && at != null) WebPage.wheel(at[0], at[1], vertical);
         return true;
     }
 
@@ -179,21 +179,21 @@ abstract class PageScreen extends Screen {
             return true;
         }
         var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyPress(e.key(), e.modifiers());
+        if (Desktop.pendingAsk() == null && b != null) WebPage.keys().sendKeyPress(e.key(), e.modifiers());
         return true;
     }
 
     @Override
     public boolean keyReleased(KeyEvent e) {
         var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyRelease(e.key(), e.modifiers());
+        if (Desktop.pendingAsk() == null && b != null) WebPage.keys().sendKeyRelease(e.key(), e.modifiers());
         return true;
     }
 
     @Override
     public boolean charTyped(CharacterEvent e) {
         var b = Desktop.browser();
-        if (Desktop.pendingAsk() == null && b != null) b.sendKeyTyped(e.codepoint(), 0);
+        if (Desktop.pendingAsk() == null && b != null) WebPage.keys().sendKeyTyped(e.codepoint(), 0);
         return true;
     }
 }

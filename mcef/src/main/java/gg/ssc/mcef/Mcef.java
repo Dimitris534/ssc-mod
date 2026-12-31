@@ -32,6 +32,7 @@ import org.cef.browser.CefFrame;
 import org.cef.browser.CefMessageRouter;
 import org.cef.handler.CefLoadHandlerAdapter;
 import org.cef.handler.CefMessageRouterHandler;
+import org.cef.network.CefRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -112,14 +113,25 @@ public final class Mcef {
         return router;
     }
 
-    /** Runs {@code action} each time a page finishes loading, on the render thread. Replaces the last one set. */
-    public static void onPageLoaded(Runnable action) {
+    /** A page for any website, apart from the ones {@link #createBrowser} makes. */
+    public static McefWebPage createWebPage(String url, int width, int height, McefWebPage.Listener listener) {
+        if (client == null) throw new IllegalStateException("Chromium is not started");
+        return McefWebPage.open(app, url, width, height, listener);
+    }
+
+    /** Runs {@code starts} and {@code loaded} as a page starts and finishes loading, on the render thread. Replaces the last ones set. */
+    public static void onPageLoaded(Runnable starts, Runnable loaded) {
         if (client == null) throw new IllegalStateException("Chromium is not started");
         client.removeLoadHandler();
         client.addLoadHandler(new CefLoadHandlerAdapter() {
             @Override
+            public void onLoadStart(CefBrowser browser, CefFrame frame, CefRequest.TransitionType type) {
+                if (frame.isMain()) starts.run();
+            }
+
+            @Override
             public void onLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode) {
-                if (frame.isMain()) action.run();
+                if (frame.isMain()) loaded.run();
             }
         });
     }
@@ -147,6 +159,7 @@ public final class Mcef {
 
     public static synchronized void shutdown() {
         if (client == null) return;
+        McefWebPage.dispose();
         client.dispose();
         app.dispose();
         client = null;

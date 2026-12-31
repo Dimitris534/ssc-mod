@@ -56,6 +56,13 @@ public class McefBrowser extends CefBrowserOsr {
     private Rectangle popupRect;
     private boolean popupShown;
 
+    // The part painted since last asked, as one rectangle; null for none.
+    private Rectangle dirty;
+
+    // Only the page under the pointer sets the game's cursor.
+    private boolean pointed = true;
+    private CefCursorType cursor = CefCursorType.POINTER;
+
     // While true, new paints are dropped and the last picture stays.
     private boolean frozen;
 
@@ -90,6 +97,26 @@ public class McefBrowser extends CefBrowserOsr {
         if (!on) invalidate();
     }
 
+    /** While on, another page shows through this one wherever it paints {@link McefTexture#CLEAR}. Render thread. */
+    public void seeThrough(boolean on) {
+        texture.seeThrough(on);
+        invalidate();
+    }
+
+    /** The part painted since the last call, or null. Render thread. */
+    public Rectangle takeDirty() {
+        Rectangle r = dirty;
+        dirty = null;
+        return r;
+    }
+
+    /** Whether the pointer is on this page, so its cursor is the one to show. Render thread. */
+    public void pointed(boolean on) {
+        if (pointed == on) return;
+        pointed = on;
+        if (on) setCursor(cursor);
+    }
+
     /** Counts what gets painted in a grid of this many tiles, 64 at most. */
     public void tiles(int columns, int rows) {
         if (columns == tileColumns && rows == tileRows) return;
@@ -107,6 +134,7 @@ public class McefBrowser extends CefBrowserOsr {
     }
 
     private void painted(Rectangle r, int width, int height) {
+        dirty = dirty == null ? new Rectangle(r) : dirty.union(r);
         int left = Math.max(0, r.x) * tileColumns / width, right = (Math.min(width, r.x + r.width) - 1) * tileColumns / width;
         int top = Math.max(0, r.y) * tileRows / height, bottom = (Math.min(height, r.y + r.height) - 1) * tileRows / height;
         for (int row = top; row <= bottom; row++)
@@ -144,6 +172,7 @@ public class McefBrowser extends CefBrowserOsr {
                 texture.resize(width, height);
                 texture.write(buffer, width, 0, 0, 0, 0, width, height);
                 tilesPainted = -1;
+                dirty = new Rectangle(0, 0, width, height);
             } else {
                 for (Rectangle r : dirtyRects) {
                     texture.write(buffer, width, r.x, r.y, r.x, r.y, r.width, r.height);
@@ -166,6 +195,8 @@ public class McefBrowser extends CefBrowserOsr {
     /** A key from Minecraft 26.3: an SDL scancode and SDL modifiers. */
     public void sendKeyPress(int sdlKey, int sdlModifiers) {
         sendKey(CefKeyEvent.KEY_PRESS, sdlKey, sdlModifiers);
+        // The game reports no character for Enter, and without one Chromium sends no form and starts no new line.
+        if (McefKeys.enter(sdlKey)) sendKeyTyped('\r', sdlModifiers);
         if (McefPlatform.getPlatform().isMacOS()) edit(getFocusedFrame(), McefKeys.macEdit(sdlKey, sdlModifiers));
     }
 
@@ -279,7 +310,8 @@ public class McefBrowser extends CefBrowserOsr {
     @Override
     public boolean onCursorChange(CefBrowser browser, int cursorType) {
         cursorType = dragContext.getVirtualCursor(cursorType);
-        setCursor(CefCursorType.fromId(cursorType));
+        cursor = CefCursorType.fromId(cursorType);
+        if (pointed) setCursor(cursor);
         return super.onCursorChange(browser, cursorType);
     }
 

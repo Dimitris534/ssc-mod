@@ -26,7 +26,7 @@ Every place in the mod's code that can run a command, see chat, touch items or t
 | `new Thread`                 | `desktop/ChromiumFiles.java` | 1     | `ssc-chromium-download`, while the browser downloads                                                     |
 | `getenv`                     | `Tokens.java`                | 2     | finds your computer account's data folder                                                                |
 
-The in-game browser is separate software in [`mcef/`](../mcef). It opens SSC's website and the third-party apps you open in it.
+The in-game browser is separate software in [`mcef/`](../mcef). It opens SSC's website, the third-party apps you open in it, and the websites you visit in SSC Browser.
 
 ## What a web page can ask the mod for
 
@@ -67,6 +67,11 @@ A page is SSC's own website, or a third-party app that SSC staff added. "SSC" sa
 | `settings.get`      | yes           | never            |
 | `settings.set`      | yes           | never            |
 | `grants.refresh`    | yes           | never            |
+| `browser.status`    | yes           | never            |
+| `browser.open`      | yes           | never            |
+| `browser.place`     | yes           | never            |
+| `browser.go`        | yes           | never            |
+| `browser.close`     | yes           | never            |
 
 ## What a web page can listen for
 
@@ -80,4 +85,8 @@ A page is SSC's own website, or a third-party app that SSC staff added. "SSC" sa
 | `desktop.returned`  | no  | `world.act`      |
 | `app.setup`         | yes | never            |
 
-Any other website open in the in-game browser can ask only for `player.get`, `hand.get`, `waypoint.set` and `waypoint.clear`, and each kind only after you allow that site.
+Any other website shown inside SSC's website can ask only for `player.get`, `hand.get`, `waypoint.set` and `waypoint.clear`, and each kind only after you allow that site.
+
+SSC's page is also told the address, title and loading state of the website in SSC Browser. Third-party apps are not.
+
+Websites in SSC Browser can ask for nothing. They open in a separate page that the mod gives no way to ask ([`McefWebPage`](../mcef/src/main/java/gg/ssc/mcef/McefWebPage.java)).

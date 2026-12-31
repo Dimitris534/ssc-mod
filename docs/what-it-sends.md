@@ -197,4 +197,6 @@ Each of these happens only when you do what the last column says.
 
 `desktop/code` answers with a one-time code. The in-game browser trades it for a sign-in to the SSC website, which the browser forgets when the game closes. From there the website sends what any visit to it sends.
 
+A website you visit in SSC Browser gets what it gets from any browser, such as your IP address. The mod doesn't tell SSC which sites you visit. If you share a block screen with a website on it, the pictures of it go through SSC to the players nearby.
+
 The deposit screenshot is the only picture the mod takes of your game. It is your game view at that moment, with chat showing the server's deposit reply, at most 1280 pixels wide, as JPEG ([`Proof`](../src/main/java/gg/ssc/capture/Proof.java)). Banking staff use it as proof of the deposit.

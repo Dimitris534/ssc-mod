@@ -63,18 +63,20 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
         for (String a : List.of("command.run", "commands.plan"))
             m.put(a, "commands.run");
         for (String a : List.of("bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
-                "settings.get", "settings.set", "grants.refresh"))
+                "settings.get", "settings.set", "grants.refresh",
+                "browser.status", "browser.open", "browser.place", "browser.go", "browser.close"))
             m.put(a, SSC_ONLY);
         return Collections.unmodifiableMap(m);
     }
 
     /**
      * All SSC's own page may ask for: what Banking, Logistics, the taskbar and the
-     * app setup use. The two that move money ask the player every time. It can't
+     * app setup use, and moving the website in SSC Browser. The two that move money ask the player every time. It can't
      * read the player, run a command, click or touch items.
      */
     static final Set<String> SSC_PAGE = Set.of("bank.deposit", "bank.pay", "register.start", "register.stop", "register.status",
-            "settings.get", "settings.set", "grants.refresh", "waypoint.set", "toast.show");
+            "settings.get", "settings.set", "grants.refresh", "waypoint.set", "toast.show",
+            "browser.status", "browser.open", "browser.place", "browser.go", "browser.close");
 
     /**
      * The permission an action needs, as staff approve it and players switch it
@@ -330,6 +332,10 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
             register(action, args, callback);
             return;
         }
+        if (action.startsWith("browser.")) {
+            website(action, args, callback);
+            return;
+        }
         switch (action) {
             case "bank.deposit" -> deposit(args, callback);
             case "bank.pay" -> pay(args, callback);
@@ -343,6 +349,31 @@ final class Bridge extends CefMessageRouterHandlerAdapter {
             case "waypoint.set" -> answer(action, args, callback);
             case "toast.show" -> AppActions.run("SSC", action, args, callback);
             default -> callback.failure(404, "Unknown action " + action);
+        }
+    }
+
+    /** SSC Browser's address bar and window. SSC's page never gets to see or touch what is on the website. */
+    private static void website(String action, JsonObject args, CefQueryCallback callback) {
+        switch (action) {
+            case "browser.open" -> {
+                if (!WebPage.open(str(args, "url"))) {
+                    callback.failure(400, "Send the address of a website");
+                    return;
+                }
+            }
+            case "browser.place" -> WebPage.place(num(args, "x"), num(args, "y"), num(args, "w"), num(args, "h"));
+            case "browser.go" -> WebPage.go(str(args, "to"));
+            case "browser.close" -> WebPage.close();
+            default -> {}
+        }
+        callback.success(WebPage.state().toString());
+    }
+
+    private static double num(JsonObject args, String key) {
+        try {
+            return Double.parseDouble(str(args, key));
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 

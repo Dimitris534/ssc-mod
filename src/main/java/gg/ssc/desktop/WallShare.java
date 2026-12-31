@@ -209,7 +209,7 @@ final class WallShare {
         Tiles.Grid grid = Tiles.grid(wall);
         int columns = grid.columns(), rows = grid.rows();
         browser.tiles(columns, rows);
-        unsent = (unsent | browser.takePainted()) & grid.all();
+        unsent = (unsent | browser.takePainted() | WebPage.takePainted(grid)) & grid.all();
         // Right after resizing, the page still has its old shape.
         Wall.Page page = Desktop.wallPage(wall);
         if (unsent == 0 || token == null || texture.width() != page.width() || texture.height() != page.height()) return;
@@ -218,7 +218,9 @@ final class WallShare {
             if ((unsent >> i & 1) == 0) continue;
             int x = i % columns * texture.width() / columns, right = (i % columns + 1) * texture.width() / columns;
             int y = i / columns * texture.height() / rows, bottom = (i / columns + 1) * texture.height() / rows;
-            cuts.add(new Cut(i, texture.read(x, y, right - x, bottom - y), right - x, bottom - y));
+            int[] pixels = texture.read(x, y, right - x, bottom - y);
+            WebPage.fill(pixels, x, y, right - x, bottom - y);
+            cuts.add(new Cut(i, pixels, right - x, bottom - y));
         }
         unsent = 0;
         sending = true;

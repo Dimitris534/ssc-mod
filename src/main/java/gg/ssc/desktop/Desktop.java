@@ -20,7 +20,8 @@ import java.util.function.IntConsumer;
  * the screen, and whether it is pinned. Pinned, it stays on the HUD while the
  * player plays, and the cursor key (/ unless rebound) opens DesktopScreen over
  * it to use it. Unpinned, it lives only while DesktopScreen is open. The same
- * page can sit on the side of a block instead (Walls, ADR-0075).
+ * page can sit on the side of a block instead (Walls, ADR-0075). WebPage is
+ * the website in its SSC Browser app.
  */
 public final class Desktop {
     private Desktop() {}
@@ -86,7 +87,7 @@ public final class Desktop {
             int[] size = Walls.on() ? new int[]{wallPage(Walls.wall()).width(), wallPage(Walls.wall()).height()} : panelSize(mc);
             Bridge.newPage();
             router = Mcef.addQueryHandler(new Bridge());
-            Mcef.onPageLoaded(() -> { if (browser != null) zoom(); });
+            Mcef.onPageLoaded(() -> { if (browser != null) WebPage.close(); }, () -> { if (browser != null) zoom(); });
             browser = Mcef.createBrowser(url, size[0], size[1]);
             browser.setFocus(true);
             askedAt = System.nanoTime();
@@ -114,6 +115,7 @@ public final class Desktop {
         if (browser == null || wanted == fps) return;
         fps = wanted;
         browser.setWindowlessFrameRate(wanted);
+        WebPage.rate(wanted);
     }
 
     /** Closes the page. Render thread. */
@@ -124,6 +126,7 @@ public final class Desktop {
             router = null;
         }
         if (browser != null) {
+            WebPage.close();
             browser.close();
             browser = null;
         }
@@ -169,6 +172,7 @@ public final class Desktop {
         lastH = h;
         if (browser == null) return;
         browser.texture().smooth(false);
+        WebPage.smooth(false);
         double s = scale();
         double full = (h - BAR) * s;
         factor = Math.max(0.25, Math.min(1, Config.get().desktopResolution / full));
@@ -188,6 +192,7 @@ public final class Desktop {
         if (browser == null) return;
         browser.resize(page.width(), page.height());
         browser.texture().smooth(true);
+        WebPage.smooth(true);
         zoom();
     }
 
@@ -195,6 +200,7 @@ public final class Desktop {
     static void freeze(boolean on) {
         if (browser == null) return;
         browser.freeze(on);
+        WebPage.freeze(on);
         rate(on ? IDLE_FPS : ACTIVE_FPS);
     }
 
@@ -205,8 +211,13 @@ public final class Desktop {
     }
 
     private static void zoom() {
+        zoom(browser);
+        WebPage.zoom();
+    }
+
+    static void zoom(McefBrowser page) {
         // CEF zoom levels: 1.2 to the power of the level.
-        browser.setZoomLevel(Math.log(factor) / Math.log(1.2));
+        page.setZoomLevel(Math.log(factor) / Math.log(1.2));
     }
 
     /** Title bar and page. Shared by the HUD and DesktopScreen. */
@@ -228,6 +239,7 @@ public final class Desktop {
             drawCover(c, x, y + BAR, w, h - BAR, interactive);
             return;
         }
+        WebPage.draw(c, x, y + BAR, w, h - BAR);
         McefTexture t = browser.texture();
         c.blit(RenderPipelines.GUI_TEXTURED, t.id(), x, y + BAR, 0f, 0f, w, h - BAR,
                 t.width(), t.height(), t.width(), t.height());
@@ -301,7 +313,9 @@ public final class Desktop {
 
     /** END_CLIENT_TICK: keeps Chromium's work moving while the HUD is hidden (F1). */
     public static void tick(Minecraft mc) {
-        if (browser != null) Mcef.pump();
+        if (browser == null) return;
+        Mcef.pump();
+        WebPage.tick();
     }
 
     /** Clears the desktop off the screen for a deposit's screenshot, keeping the page. */

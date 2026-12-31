@@ -29,6 +29,13 @@ final class WallPaint {
         quad(ctx, w, cam, texture, 0, 0, w.width(), w.height(), 1, 0xFFFFFFFF);
     }
 
+    /** A website under the page's picture (WebPage), or the window colour before it has one. In pixels of that picture. */
+    static void under(LevelRenderContext ctx, Wall w, Vec3 cam, Identifier texture, java.awt.Rectangle at, int width, int height) {
+        double x = (double) w.width() / width, y = (double) w.height() / height;
+        quad(ctx, w, cam, texture == null ? plain() : texture, at.x * x, at.y * y, (at.x + at.width) * x, (at.y + at.height) * y,
+                0.5, texture == null ? Sk.WINDOW : 0xFFFFFFFF);
+    }
+
     /** The SSC logo over one line of text, on the player's window colour. */
     static void cover(LevelRenderContext ctx, Wall w, Vec3 cam, String line) {
         quad(ctx, w, cam, plain(), 0, 0, w.width(), w.height(), 1, Sk.WINDOW);
@@ -74,7 +81,7 @@ final class WallPaint {
 
     /** A whole texture over part of the screen, in blocks from its top left. */
     private static void quad(LevelRenderContext ctx, Wall w, Vec3 cam, Identifier texture,
-                             double left, double top, double right, double bottom, int layer, int color) {
+                             double left, double top, double right, double bottom, double layer, int color) {
         ctx.submitNodeCollector().submitCustomGeometry(ctx.poseStack(), RenderTypes.textPolygonOffset(texture), (pose, v) -> {
             point(pose, v, w, cam, left, top, layer, 0, 0, color);
             point(pose, v, w, cam, left, bottom, layer, 0, 1, color);
@@ -83,7 +90,7 @@ final class WallPaint {
         });
     }
 
-    private static void point(PoseStack.Pose pose, VertexConsumer v, Wall w, Vec3 cam, double across, double down, int layer, float tu, float tv, int color) {
+    private static void point(PoseStack.Pose pose, VertexConsumer v, Wall w, Vec3 cam, double across, double down, double layer, float tu, float tv, int color) {
         double out = layer * LAYER;
         v.addVertex(pose, (float) (w.x(across, out) - cam.x), (float) (w.y(down) - cam.y), (float) (w.z(across, out) - cam.z))
                 .setColor(color).setUv(tu, tv).setLight(BRIGHT);

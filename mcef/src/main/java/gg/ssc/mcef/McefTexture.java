@@ -34,11 +34,15 @@ import java.nio.ByteBuffer;
 
 /** The browser's picture as a game texture. Render thread only. */
 public final class McefTexture {
+    /** The colour a page paints where another page shows through it, as Chromium's BGRA read as an int. */
+    static final int CLEAR = 0xFF010203;
+
     private static int next;
 
     private final Identifier id = Identifier.fromNamespaceAndPath("ssc-mcef", "browser/" + next++);
     private Picture texture;
     private boolean smooth;
+    private boolean seeThrough;
     private int width;
     private int height;
 
@@ -62,6 +66,17 @@ public final class McefTexture {
     public void smooth(boolean on) {
         smooth = on;
         if (texture != null) texture.smooth(on);
+    }
+
+    /** While on, pixels of the colour {@link #CLEAR} are written as see-through. */
+    void seeThrough(boolean on) {
+        seeThrough = on;
+    }
+
+    /** Whether another page shows through here. */
+    public boolean clear(int x, int y) {
+        return texture != null && x >= 0 && y >= 0 && x < width && y < height
+                && MemoryUtil.memGetInt(texture.getPixels().getPointer() + ((long) y * width + x) * 4) == 0;
     }
 
     /** DynamicTexture picks its own filter and has no setter. */
@@ -104,7 +119,7 @@ public final class McefTexture {
             for (int col = 0; col < w; col++) {
                 int v = MemoryUtil.memGetInt(src + from + col * 4L);
                 // BGRA to RGBA: swap the red and blue bytes.
-                v = (v & 0xFF00FF00) | ((v >>> 16) & 0xFF) | ((v & 0xFF) << 16);
+                v = seeThrough && v == CLEAR ? 0 : (v & 0xFF00FF00) | ((v >>> 16) & 0xFF) | ((v & 0xFF) << 16);
                 MemoryUtil.memPutInt(dst + to + col * 4L, v);
             }
         }

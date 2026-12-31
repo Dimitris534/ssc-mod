@@ -89,6 +89,11 @@ public final class McefKeys {
         return sdlScancode >= 0 && sdlScancode < GLFW.length ? GLFW[sdlScancode] : -1;
     }
 
+    /** Enter, on the main keys or the number pad. */
+    static boolean enter(int sdlScancode) {
+        return key(sdlScancode) == 257 || key(sdlScancode) == 335;
+    }
+
     /** What Command and a letter do on a Mac. */
     public enum Edit { UNDO, REDO, CUT, COPY, PASTE, SELECT_ALL }
 

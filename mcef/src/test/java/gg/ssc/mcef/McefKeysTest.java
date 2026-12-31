@@ -3,7 +3,9 @@ package gg.ssc.mcef;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class McefKeysTest {
     // SDL scancodes and modifier bits.
@@ -28,5 +30,13 @@ class McefKeysTest {
         assertNull(McefKeys.macEdit(C, CMD | SHIFT));
         assertNull(McefKeys.macEdit(Q, CMD));
         assertNull(McefKeys.macEdit(-1, CMD));
+    }
+
+    @Test
+    void bothEnterKeysCount() {
+        assertTrue(McefKeys.enter(40));
+        assertTrue(McefKeys.enter(88));
+        assertFalse(McefKeys.enter(44), "space");
+        assertFalse(McefKeys.enter(-1));
     }
 }

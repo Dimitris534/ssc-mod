@@ -289,6 +289,12 @@ public final class Walls {
         Vec3 cam = mc.gameRenderer.mainCamera().position();
         WallShare.render(ctx, cam);
         if (wall == null || mc.level == null || !wall.dim().equals(Chests.dimOf(mc.level))) return;
+        java.awt.Rectangle site = WebPage.at();
+        if (site != null) {
+            var page = Desktop.browser().texture();
+            var picture = WebPage.picture();
+            WallPaint.under(ctx, wall, cam, picture == null ? null : picture.id(), site, page.width(), page.height());
+        }
         if (Desktop.drawn()) WallPaint.picture(ctx, wall, cam, Desktop.browser().texture().id());
         else WallPaint.cover(ctx, wall, cam, Desktop.alive() && Desktop.slow() ? "Right-click to try again" : "Loading SSC");
         if (mc.player == null || mc.gui.screen() != null || !sizing && !mc.player.isShiftKeyDown()) return;

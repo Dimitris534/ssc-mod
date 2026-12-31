@@ -47,7 +47,7 @@ final class WallSharePreview {
     private static RemotePlayer riley;
 
     @SuppressWarnings("unchecked")
-    private static <T> T field(Class<?> of, Object in, String name) {
+    static <T> T field(Class<?> of, Object in, String name) {
         try {
             var f = of.getDeclaredField(name);
             f.setAccessible(true);
@@ -128,7 +128,7 @@ final class WallSharePreview {
         mc.player.lookAt(EntityAnchorArgument.Anchor.EYES, new Vec3(-10, Y + 5, 8));
     }
 
-    private static void clickShare() {
+    static void clickShare() {
         click(2);
     }
 
@@ -138,6 +138,16 @@ final class WallSharePreview {
         var e = new MouseButtonEvent(from + 3, 12, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0));
         mc.gui.screen().mouseClicked(e, false);
         mc.gui.screen().mouseReleased(e);
+    }
+
+    static void addRiley() {
+        var profile = new GameProfile(RILEY, "Riley");
+        Map<UUID, PlayerInfo> infos = field(ClientPacketListener.class, mc.getConnection(), "playerInfoMap");
+        infos.put(RILEY, new PlayerInfo(profile, false));
+        riley = new RemotePlayer(mc.level, profile);
+        riley.setId(-4242);
+        riley.setPos(-6, Y, 5);
+        mc.level.addEntity(riley);
     }
 
     static void steps() {
@@ -152,13 +162,7 @@ final class WallSharePreview {
                 for (int z = 1; z <= 16; z++)
                     for (int y = 0; y <= 10; y++) level.setBlockAndUpdate(new BlockPos(-11, Y + y, z), Blocks.SMOOTH_STONE.defaultBlockState());
             });
-            var profile = new GameProfile(RILEY, "Riley");
-            Map<UUID, PlayerInfo> infos = field(ClientPacketListener.class, mc.getConnection(), "playerInfoMap");
-            infos.put(RILEY, new PlayerInfo(profile, false));
-            riley = new RemotePlayer(mc.level, profile);
-            riley.setId(-4242);
-            riley.setPos(-6, Y, 5);
-            mc.level.addEntity(riley);
+            addRiley();
         });
         sneakKey("put up", () -> size(1, 1));
         then(20, () -> look(5.5, Y + 7.5));

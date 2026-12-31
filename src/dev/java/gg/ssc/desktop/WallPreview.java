@@ -19,17 +19,19 @@ import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /**
  * Dev builds only, with SSC_WALL_PREVIEW set: in a singleplayer world, puts up a
  * block screen, grows it, uses it and closes it through the real keys and clicks,
  * logs "[WALL]" lines, saves screenshots to run/screenshots, then quits. With
- * SSC_WALL_PREVIEW=share it checks sharing instead (WallSharePreview).
+ * SSC_WALL_PREVIEW=share it checks sharing instead (WallSharePreview), and with
+ * =web SSC Browser (WebPreview).
  */
 public final class WallPreview {
     private WallPreview() {}
 
-    private record Step(int ticks, Runnable run) {}
+    private record Step(int ticks, BooleanSupplier early, Runnable run) {}
 
     private static final List<Step> STEPS = new ArrayList<>();
     static final Minecraft mc = Minecraft.getInstance();
@@ -38,7 +40,12 @@ public final class WallPreview {
     private static int failed;
 
     static void then(int ticks, Runnable run) {
-        STEPS.add(new Step(ticks, run));
+        STEPS.add(new Step(ticks, () -> false, run));
+    }
+
+    /** Waits for something, for so many ticks at most, and checks that it came. */
+    static void await(int ticks, String what, BooleanSupplier ok) {
+        STEPS.add(new Step(ticks, ok, () -> check(what, ok.getAsBoolean())));
     }
 
     static void check(String what, boolean ok) {
@@ -270,6 +277,7 @@ public final class WallPreview {
 
     static {
         if ("share".equals(System.getenv("SSC_WALL_PREVIEW"))) WallSharePreview.steps();
+        else if ("web".equals(System.getenv("SSC_WALL_PREVIEW"))) WebPreview.steps();
         else own();
         then(5, () -> {
             SscClient.LOG.info("[WALL] done, {} failed", failed);
@@ -286,7 +294,7 @@ public final class WallPreview {
             at = 0;
             wait = 100;
         }
-        if (at >= STEPS.size() || wait-- > 0) return;
+        if (at >= STEPS.size() || wait-- > 0 && !STEPS.get(at).early().getAsBoolean()) return;
         try {
             STEPS.get(at++).run().run();
         } catch (RuntimeException e) {

@@ -62,6 +62,20 @@ The SSC key opens the SSC website inside Minecraft, in a Chromium browser. The f
 
 Windows and Linux on ARM have no browser, so SSC can't open in game there. Scanning, outlines and trade history still work. To turn the browser off, download included, set `"desktopOff": true` in `config/ssc.json`.
 
+## SSC Browser
+
+SSC Browser is an app on the SSC desktop in game. It opens Google, and from there any website. Type a search or an address in its bar.
+
+The website runs in a page of its own, apart from SSC's website. It can't reach the game, and it doesn't get your SSC sign-in. The sites you sign in to and the cookies they set are forgotten when the game closes.
+
+Some things work differently from the browser on your computer:
+
+- There are no tabs. A link that would open a new window opens in the same one, and a sign-in that needs a second window doesn't work.
+- It can't save files, and you can't upload any.
+- Videos in H.264, and sound in AAC, don't play.
+
+On a block screen you share, players nearby see the website too.
+
 ## Block screens
 
 Hold Sneak and press the SSC key while you look at the side of a block, and the website appears on it. Only walls work, and each block needs a full side with nothing solid in front.
@@ -92,7 +106,8 @@ A page in the in-game browser reaches the game only by asking the mod, and the m
 
 - **SSC's website** can start a deposit or a payment, which you confirm in the game each time. It can also start Register mode, change the mod's settings, set a waypoint and show a toast.
 - **Third-party apps** that SSC staff added can do what you allowed. You choose in the app's setup, then the mod asks you once more in the game and remembers that answer on your computer. If the app's permissions, commands or money limits grow later, the mod asks again before the app can do anything.
-- **Any other website** can ask to see your name, position and held item, or to set your waypoint. The mod asks you first.
+- **Websites in SSC Browser** can ask for nothing.
+- **Any other website** shown inside SSC's website can ask to see your name, position and held item, or to set your waypoint. The mod asks you first.
 
 The questions are drawn by the mod over the page, so a page can't press Allow for you.
 
